@@ -1,0 +1,28 @@
+# Burrr
+
+A personal income tracker for doctors
+
+## What is my need
+
+Private practitioner doctors has no fixed income in the month.
+They have various income across the day. Sometime they find lot of patients, sometime not. 
+Also its not simple counting. every one has a custom bill. 
+I need to make a application for my friend to track his variable income. it should not be a billing software. flow is like:
+Doctor gets patients -> treatment -> doc takes money from patient -> doctor inputs his amount in the app. App stores it in local db. it have a dashboard to see his income by day, week or by month or custom range. and a fab to make new entry. this is the MVP rn.
+lets brainstorm first.
+
+## Concerns
+
+1. It need to be super easy to input data. I don wanna bother user with 59 buttons.
+2. I am thinking about on screen widget in android home for data entry
+3. user must be export import data as csv. But if db version changes how i will handle mismatched csvs?
+4. Also, i may need to update the app constantly in the first few days. how i will protect user's data?
+
+## Technical  
+
+i will use fvm, bloc/cubit for make this flutter app.
+I wanna impl data fetching using dio in my flutter bloc app with go_router, clean architecture, dartz, Generic
+API handler, Base repository, Interceptors in Dio (only for future sync/backup) and Offline caching with sqlflite and Dependency
+Injection with get_it, Equatable is good. help me to do this. Ensure agent generate
+human readable code, no need of clever shortcuts. I want theming options, proper dark and light mood, Light/Dark/System toggle stored in SharedPreferences.  
+ask me more details to make agents.md file.
