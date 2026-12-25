@@ -5,4 +5,5 @@
 /// text has placeholders.
 abstract final class AppStrings {
   static const String appName = 'Burrr';
+  static const String defaultVersion = '0.0.0';
 }
