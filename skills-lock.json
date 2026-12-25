@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "bloc": {
+      "commit": "d3fe8e1f8150eef383b751b6ddcf4d344a71155a",
+      "computedHash": "4bad14b08f2c15a67e0360a06e47920d8cd45a10439c889346742afb881a2b43",
+      "skillPath": "plugin/skills/bloc/SKILL.md",
+      "source": "VeryGoodOpenSource/vgv-ai-flutter-plugin",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
