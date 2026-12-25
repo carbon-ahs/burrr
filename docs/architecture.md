@@ -5,9 +5,9 @@ that keep it maintainable as features are added. It is a design reference for de
 AI agents. For setup commands and contributor rules see `AGENTS.md`; for the product summary
 and contracts see `README.md`.
 
-> Status: the core foundation is implemented (error types, base repository, SQLite schema,
-> migrations, backups, dependency injection, router shell). Feature layers, UI, and data
-> transfer are planned; this document describes the target architecture they must follow.
+> Status: core foundation, entry creation, and the dashboard (last-seven-days line chart plus
+> recent payments and the all-payments list) are implemented. Data transfer and settings are
+> planned; this document describes the target architecture they must follow.
 
 ---
 
@@ -109,8 +109,8 @@ lib/
         views/                      # consumes blocs and renders UI
         widgets/                    # keypad, quick amount chips, etc.
     dashboard/
-      domain/                       # DashboardRange, IncomeSummary
-      presentation/                 # DashboardBloc, dashboard page/view/widgets
+      domain/                       # DailyIncome, GetLastSevenDaysIncome
+      presentation/                 # DashboardBloc, DashboardPage/View, weekly chart, recent payments
     data_transfer/
       domain/                       # CSV codec contract, ImportPreview
       data/                         # CsvEntryCodec, file picker/share wrappers
@@ -357,7 +357,8 @@ Every Bloc/Cubit follows the installed bloc skill in `.agents/skills/bloc`.
 | Unit | Type | Responsibility |
 | --- | --- | --- |
 | `EntryFormBloc` | Bloc | Amount entry via keypad/chips, optional date-time, payment mode, note, validation, create/update/delete submission. |
-| `DashboardBloc` | Bloc | Selected range (Day/Week/Month/Custom), range navigation, loading entries, exposing summary and daily breakdown. |
+| `DashboardBloc` | Bloc | Loads the last-7-days daily income series and the 3 most recent payments; refreshes after a save. Range selector and summaries are future additions. |
+| `AllEntriesBloc` | Bloc | Loads every active payment for the `/entries` screen reached from **See all**. |
 | `ImportExportBloc` (or `BackupBloc`) | Bloc | Export creation/sharing and CSV import file selection → preview → commit flow. |
 | `ThemeCubit` | Cubit | Current `ThemeMode`; loads from and persists to `SharedPreferences`. |
 
@@ -380,14 +381,17 @@ unit-tested without widgets.
 - Save action dispatches `EntryFormSubmitted`; validation errors come from state.
 - Editing reuses the same form pre-filled from an entry.
 
-### Dashboard
+### Dashboard (implemented MVP)
 
-- App bar with settings action.
-- Range selector with previous/next navigation; custom range uses a date range picker.
-- Summary card(s): total income, entry count, average per calendar day in the range.
-- Daily bar chart using `syncfusion_flutter_charts`.
-- Per-day grouped list of entries with day totals; tapping an entry opens edit.
-- Refreshes after an entry is created, edited, or deleted (navigation result or reload event).
+- App bar titled "Dashboard" and the add-entry FAB.
+- **Last 7 days income** card with a Syncfusion line chart of local-day totals ending today;
+  empty days are zero, the axis uses compact Taka labels, and tapping a point shows a tooltip.
+- **Recent payments** list of the 3 newest active entries (amount, note, payment mode, time)
+  with a **See all** button that navigates to `/entries`.
+- Refreshes after an entry is created and shows the saved confirmation.
+- Planned extensions: range selector with previous/next navigation and custom range, summary
+  totals and per-day average, per-day grouped list, and tapping an entry to edit. The repository
+  already exposes `getInRange`, `getRecent`, and `getAll` through use cases.
 
 ### Theme
 

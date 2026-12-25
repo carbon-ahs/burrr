@@ -3,10 +3,13 @@ import 'dart:io';
 import 'package:burrr/core/database/app_database.dart';
 import 'package:burrr/core/database/database_backup.dart';
 import 'package:burrr/core/database/database_migrations.dart';
+import 'package:burrr/features/dashboard/domain/usecases/get_last_seven_days_income.dart';
 import 'package:burrr/features/entries/data/datasources/entry_local_data_source.dart';
 import 'package:burrr/features/entries/data/repositories/entry_repository_impl.dart';
 import 'package:burrr/features/entries/domain/repositories/entry_repository.dart';
 import 'package:burrr/features/entries/domain/usecases/add_entry.dart';
+import 'package:burrr/features/entries/domain/usecases/get_all_entries.dart';
+import 'package:burrr/features/entries/domain/usecases/get_recent_entries.dart';
 import 'package:get_it/get_it.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart' as sqflite;
@@ -44,5 +47,17 @@ Future<void> configureDependencies() async {
 
   getIt.registerLazySingleton<AddEntry>(
     () => AddEntry(getIt<EntryRepository>()),
+  );
+
+  getIt.registerLazySingleton<GetRecentEntries>(
+    () => GetRecentEntries(getIt<EntryRepository>()),
+  );
+
+  getIt.registerLazySingleton<GetAllEntries>(
+    () => GetAllEntries(getIt<EntryRepository>()),
+  );
+
+  getIt.registerLazySingleton<GetLastSevenDaysIncome>(
+    () => GetLastSevenDaysIncome(getIt<EntryRepository>()),
   );
 }

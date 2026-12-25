@@ -23,6 +23,15 @@ abstract final class AppStrings {
   static const String noteLabel = 'Note (optional)';
   static const String noteHint = 'Add a note';
 
+  // Dashboard
+  static const String dashboardTitle = 'Dashboard';
+  static const String lastSevenDaysIncome = 'Last 7 days income';
+  static const String recentPayments = 'Recent payments';
+  static const String seeAll = 'See all';
+  static const String noPaymentsYet = 'No payments yet';
+  static const String retry = 'Retry';
+  static const String allPaymentsTitle = 'All payments';
+
   // Errors
   static const String databaseFailure =
       'Could not save data. Please try again.';
@@ -37,4 +46,7 @@ abstract final class AppStrings {
 
   /// Label for a quick-add amount chip, for example `+500`.
   static String quickAmountLabel(int amount) => '+$amount';
+
+  /// Tooltip label for one point on the weekly income chart.
+  static String chartTooltip(String date, String amount) => '$date · $amount';
 }

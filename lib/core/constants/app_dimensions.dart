@@ -9,4 +9,9 @@ abstract final class AppDimensions {
   static const double spacingLG = 16.0;
   static const double spacingXL = 20.0;
   static const double spacingXXL = 24.0;
+
+  static const double chartHeight = 220.0;
+  static const double chartLineWidth = 3.0;
+  static const double chartGridLineWidth = 0.5;
+  static const double chartYAxisHeadroom = 1.2;
 }

@@ -6,6 +6,7 @@ import 'package:burrr/core/database/database_migrations.dart';
 import 'package:burrr/core/database/database_tables.dart';
 import 'package:burrr/core/error/exceptions.dart' as app;
 import 'package:burrr/features/entries/data/datasources/entry_local_data_source.dart';
+import 'package:burrr/features/entries/data/models/entry_model.dart';
 import 'package:burrr/features/entries/domain/entities/income_entry.dart';
 import 'package:burrr/features/entries/domain/entities/payment_mode.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -98,6 +99,148 @@ void main() {
       final database = await appDatabase.database;
       expect(await database.query(DatabaseTables.entries), hasLength(1));
       expect(await database.query(DatabaseTables.syncOutbox), hasLength(1));
+    });
+
+    IncomeEntry buildEntry({
+      required String id,
+      required int amount,
+      required DateTime occurredAt,
+      PaymentMode paymentMode = PaymentMode.cash,
+      DateTime? deletedAt,
+    }) {
+      return IncomeEntry(
+        id: id,
+        amount: amount,
+        occurredAt: occurredAt,
+        paymentMode: paymentMode,
+        createdAt: occurredAt,
+        updatedAt: occurredAt,
+        deletedAt: deletedAt,
+      );
+    }
+
+    Future<void> insertEntry(IncomeEntry value) async {
+      final database = await appDatabase.database;
+      await database.insert(
+        DatabaseTables.entries,
+        EntryModel.fromEntity(value).toDatabaseMap(),
+      );
+    }
+
+    test('getEntriesInRange returns active entries inside the range', () async {
+      final start = DateTime(2026, 12, 19);
+      final end = DateTime(2026, 12, 26);
+      await insertEntry(
+        buildEntry(
+          id: 'before',
+          amount: 100,
+          occurredAt: DateTime(2026, 12, 18, 23, 59),
+        ),
+      );
+      await insertEntry(
+        buildEntry(id: 'first', amount: 200, occurredAt: start),
+      );
+      await insertEntry(
+        buildEntry(
+          id: 'second',
+          amount: 300,
+          occurredAt: DateTime(2026, 12, 22, 12),
+        ),
+      );
+      await insertEntry(
+        buildEntry(id: 'boundary', amount: 400, occurredAt: end),
+      );
+      await insertEntry(
+        buildEntry(
+          id: 'deleted',
+          amount: 500,
+          occurredAt: DateTime(2026, 12, 21, 9),
+          deletedAt: DateTime(2026, 12, 21, 10),
+        ),
+      );
+
+      final result = await dataSource.getEntriesInRange(start: start, end: end);
+
+      expect(result.map((item) => item.id), ['first', 'second']);
+    });
+
+    test(
+      'getRecentEntries returns newest active entries first up to limit',
+      () async {
+        await insertEntry(
+          buildEntry(
+            id: 'oldest',
+            amount: 100,
+            occurredAt: DateTime(2026, 12, 20),
+          ),
+        );
+        await insertEntry(
+          buildEntry(
+            id: 'middle',
+            amount: 200,
+            occurredAt: DateTime(2026, 12, 21),
+          ),
+        );
+        await insertEntry(
+          buildEntry(
+            id: 'newest',
+            amount: 300,
+            occurredAt: DateTime(2026, 12, 22),
+          ),
+        );
+        await insertEntry(
+          buildEntry(
+            id: 'deleted-newest',
+            amount: 400,
+            occurredAt: DateTime(2026, 12, 23),
+            deletedAt: DateTime(2026, 12, 23, 1),
+          ),
+        );
+
+        final result = await dataSource.getRecentEntries(limit: 2);
+
+        expect(result.map((item) => item.id), ['newest', 'middle']);
+      },
+    );
+
+    test(
+      'getRecentEntries returns an empty list for a non-positive limit',
+      () async {
+        await insertEntry(
+          buildEntry(id: 'entry', amount: 100, occurredAt: occurredAt),
+        );
+
+        expect(await dataSource.getRecentEntries(limit: 0), isEmpty);
+      },
+    );
+
+    test('getAllEntries returns every active entry newest first', () async {
+      await insertEntry(
+        buildEntry(
+          id: 'oldest',
+          amount: 100,
+          occurredAt: DateTime(2026, 12, 20),
+        ),
+      );
+      await insertEntry(
+        buildEntry(
+          id: 'newest',
+          amount: 300,
+          occurredAt: DateTime(2026, 12, 22),
+        ),
+      );
+      await insertEntry(
+        buildEntry(
+          id: 'deleted',
+          amount: 400,
+          occurredAt: DateTime(2026, 12, 23),
+          deletedAt: DateTime(2026, 12, 23, 1),
+        ),
+      );
+
+      final result = await dataSource.getAllEntries();
+
+      expect(result.map((item) => item.id), ['newest', 'oldest']);
     });
   });
 }

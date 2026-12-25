@@ -31,4 +31,58 @@ class EntryLocalDataSource {
       throw DatabaseException(error.toString());
     }
   }
+
+  /// All active entries, newest first.
+  Future<List<IncomeEntry>> getAllEntries() {
+    return _queryEntries(orderBy: 'occurred_at DESC, created_at DESC');
+  }
+
+  /// Up to [limit] active entries, newest first.
+  Future<List<IncomeEntry>> getRecentEntries({required int limit}) {
+    if (limit <= 0) {
+      return Future.value(const []);
+    }
+    return _queryEntries(
+      orderBy: 'occurred_at DESC, created_at DESC',
+      limit: limit,
+    );
+  }
+
+  /// Active entries with `start <= occurred_at < end`, oldest first.
+  Future<List<IncomeEntry>> getEntriesInRange({
+    required DateTime start,
+    required DateTime end,
+  }) {
+    return _queryEntries(
+      where:
+          '${EntryColumns.deletedAt} IS NULL '
+          'AND ${EntryColumns.occurredAt} >= ? '
+          'AND ${EntryColumns.occurredAt} < ?',
+      whereArgs: [start.millisecondsSinceEpoch, end.millisecondsSinceEpoch],
+      orderBy: 'occurred_at ASC, created_at ASC',
+    );
+  }
+
+  Future<List<IncomeEntry>> _queryEntries({
+    String where = '${EntryColumns.deletedAt} IS NULL',
+    List<Object?> whereArgs = const [],
+    required String orderBy,
+    int? limit,
+  }) async {
+    try {
+      final database = await _appDatabase.database;
+      final rows = await database.query(
+        DatabaseTables.entries,
+        where: where,
+        whereArgs: whereArgs,
+        orderBy: orderBy,
+        limit: limit,
+      );
+      return rows
+          .map((row) => EntryModel.fromDatabaseMap(row).toEntity())
+          .toList();
+    } on sqflite.DatabaseException catch (error) {
+      throw DatabaseException(error.toString());
+    }
+  }
 }

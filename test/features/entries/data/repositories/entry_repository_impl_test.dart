@@ -62,5 +62,103 @@ void main() {
         ),
       );
     });
+
+    group('getAll', () {
+      test('returns the entries from the data source', () async {
+        when(
+          () => localDataSource.getAllEntries(),
+        ).thenAnswer((_) async => [entry]);
+
+        final result = await EntryRepositoryImpl(localDataSource).getAll();
+
+        expect(result.isRight(), isTrue);
+        expect(result.getOrElse(() => []), [entry]);
+      });
+
+      test('maps DatabaseException to DatabaseFailure', () async {
+        when(
+          () => localDataSource.getAllEntries(),
+        ).thenThrow(const DatabaseException('disk full'));
+
+        final result = await EntryRepositoryImpl(localDataSource).getAll();
+
+        expect(
+          result,
+          const Left<Failure, List<IncomeEntry>>(DatabaseFailure('disk full')),
+        );
+      });
+    });
+
+    group('getRecent', () {
+      test('requests the limit and returns the entries', () async {
+        when(
+          () => localDataSource.getRecentEntries(limit: 3),
+        ).thenAnswer((_) async => [entry]);
+
+        final result = await EntryRepositoryImpl(
+          localDataSource,
+        ).getRecent(limit: 3);
+
+        expect(result.isRight(), isTrue);
+        expect(result.getOrElse(() => []), [entry]);
+        verify(() => localDataSource.getRecentEntries(limit: 3)).called(1);
+      });
+
+      test('maps exceptions to failures', () async {
+        when(
+          () => localDataSource.getRecentEntries(limit: 3),
+        ).thenThrow(StateError('oops'));
+
+        final result = await EntryRepositoryImpl(
+          localDataSource,
+        ).getRecent(limit: 3);
+
+        expect(
+          result,
+          isA<Left<Failure, List<IncomeEntry>>>().having(
+            (left) => left.value,
+            'failure',
+            isA<UnexpectedFailure>(),
+          ),
+        );
+      });
+    });
+
+    group('getInRange', () {
+      test('forwards the range and returns the entries', () async {
+        final start = DateTime(2026, 12, 19);
+        final end = DateTime(2026, 12, 26);
+        when(
+          () => localDataSource.getEntriesInRange(start: start, end: end),
+        ).thenAnswer((_) async => [entry]);
+
+        final result = await EntryRepositoryImpl(
+          localDataSource,
+        ).getInRange(start: start, end: end);
+
+        expect(result.isRight(), isTrue);
+        expect(result.getOrElse(() => []), [entry]);
+        verify(
+          () => localDataSource.getEntriesInRange(start: start, end: end),
+        ).called(1);
+      });
+
+      test('maps DatabaseException to DatabaseFailure', () async {
+        final start = DateTime(2026, 12, 19);
+        final end = DateTime(2026, 12, 26);
+        when(
+          () => localDataSource.getEntriesInRange(start: start, end: end),
+        ).thenThrow(const DatabaseException('disk full'));
+
+        final result = await EntryRepositoryImpl(
+          localDataSource,
+        ).getInRange(start: start, end: end);
+
+        expect(
+          result,
+          const Left<Failure, List<IncomeEntry>>(DatabaseFailure('disk full')),
+        );
+      });
+    });
   });
 }

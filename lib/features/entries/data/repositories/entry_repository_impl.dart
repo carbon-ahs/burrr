@@ -17,4 +17,24 @@ class EntryRepositoryImpl extends BaseRepository implements EntryRepository {
       return unit;
     });
   }
+
+  @override
+  Future<Either<Failure, List<IncomeEntry>>> getAll() {
+    return execute(_localDataSource.getAllEntries);
+  }
+
+  @override
+  Future<Either<Failure, List<IncomeEntry>>> getRecent({required int limit}) {
+    return execute(() => _localDataSource.getRecentEntries(limit: limit));
+  }
+
+  @override
+  Future<Either<Failure, List<IncomeEntry>>> getInRange({
+    required DateTime start,
+    required DateTime end,
+  }) {
+    return execute(
+      () => _localDataSource.getEntriesInRange(start: start, end: end),
+    );
+  }
 }

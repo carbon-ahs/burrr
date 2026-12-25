@@ -60,6 +60,11 @@ If `fvm` hangs while updating the git mirror, FVM's global config may need
    Follow the lint rules in `analysis_options.yaml` (`prefer_single_quotes`,
    `require_trailing_commas`, `directives_ordering`, `prefer_const_constructors`, ...).
 7. **No new dependencies without asking first.**
+8. **Document every feature for the human owner.** After implementing or changing a feature,
+   write or update a plain-language walkthrough in `docs/features/<feature>.md` (example:
+   `docs/features/add-entry-flow.md`). Explain what the user sees, which files are involved, how
+   data flows from the UI to the database and back, edge cases, and which tests cover it. If the
+   design changes, also update `docs/architecture.md`.
 
 ## Architecture layout
 
@@ -148,6 +153,8 @@ When adding a feature:
 5. For database changes: new migration + tests + README update.
 6. For state: sealed events/states with Equatable, Page/View split, `blocTest` coverage.
 7. Run `fvm dart format lib test`, `fvm flutter analyze`, and `fvm flutter test`.
+8. Write or update the feature walkthrough in `docs/features/<feature>.md` so the human owner can
+   understand what was built and why.
 
 ## Known environment notes
 
