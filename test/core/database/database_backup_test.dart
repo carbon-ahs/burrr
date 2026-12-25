@@ -36,24 +36,23 @@ void main() {
       expect(await backupDirectory.exists(), isFalse);
     });
 
-    test('backupBeforeUpgrade copies the database with version and timestamp',
-        () async {
-      await databaseFile.writeAsString('original-data');
+    test(
+      'backupBeforeUpgrade copies the database with version and timestamp',
+      () async {
+        await databaseFile.writeAsString('original-data');
 
-      final result = await backup.backupBeforeUpgrade(
-        databaseFile: databaseFile,
-        fromVersion: 2,
-        timestamp: DateTime(2026, 12, 25, 9, 12, 30, 45),
-      );
+        final result = await backup.backupBeforeUpgrade(
+          databaseFile: databaseFile,
+          fromVersion: 2,
+          timestamp: DateTime(2026, 12, 25, 9, 12, 30, 45),
+        );
 
-      expect(result, isNotNull);
-      expect(
-        p.basename(result!.path),
-        'burrr_v2_20261225_091230_045.db',
-      );
-      expect(result.path, isNot(databaseFile.path));
-      expect(await result.readAsString(), 'original-data');
-    });
+        expect(result, isNotNull);
+        expect(p.basename(result!.path), 'burrr_v2_20261225_091230_045.db');
+        expect(result.path, isNot(databaseFile.path));
+        expect(await result.readAsString(), 'original-data');
+      },
+    );
 
     test('backupBeforeUpgrade keeps only the newest backups', () async {
       await databaseFile.writeAsString('data');
@@ -73,13 +72,14 @@ void main() {
         );
       }
 
-      final remaining = await backupDirectory
-          .list()
-          .where((entity) => entity is File)
-          .cast<File>()
-          .map((file) => p.basename(file.path))
-          .toList()
-        ..sort();
+      final remaining =
+          await backupDirectory
+                .list()
+                .where((entity) => entity is File)
+                .cast<File>()
+                .map((file) => p.basename(file.path))
+                .toList()
+            ..sort();
 
       expect(remaining, [
         'burrr_v1_20260103_100000_000.db',
@@ -88,25 +88,27 @@ void main() {
       ]);
     });
 
-    test('restoreBackup overwrites the database and removes sidecar files',
-        () async {
-      await backupDirectory.create(recursive: true);
-      final backupFile = File(p.join(backupDirectory.path, 'burrr_v1_x.db'));
-      await backupFile.writeAsString('healthy-backup');
-      await databaseFile.writeAsString('half-migrated');
-      final writeAheadLog = File('${databaseFile.path}-wal');
-      final sharedMemory = File('${databaseFile.path}-shm');
-      await writeAheadLog.writeAsString('wal');
-      await sharedMemory.writeAsString('shm');
+    test(
+      'restoreBackup overwrites the database and removes sidecar files',
+      () async {
+        await backupDirectory.create(recursive: true);
+        final backupFile = File(p.join(backupDirectory.path, 'burrr_v1_x.db'));
+        await backupFile.writeAsString('healthy-backup');
+        await databaseFile.writeAsString('half-migrated');
+        final writeAheadLog = File('${databaseFile.path}-wal');
+        final sharedMemory = File('${databaseFile.path}-shm');
+        await writeAheadLog.writeAsString('wal');
+        await sharedMemory.writeAsString('shm');
 
-      await backup.restoreBackup(
-        backupFile: backupFile,
-        databaseFile: databaseFile,
-      );
+        await backup.restoreBackup(
+          backupFile: backupFile,
+          databaseFile: databaseFile,
+        );
 
-      expect(await databaseFile.readAsString(), 'healthy-backup');
-      expect(await writeAheadLog.exists(), isFalse);
-      expect(await sharedMemory.exists(), isFalse);
-    });
+        expect(await databaseFile.readAsString(), 'healthy-backup');
+        expect(await writeAheadLog.exists(), isFalse);
+        expect(await sharedMemory.exists(), isFalse);
+      },
+    );
   });
 }

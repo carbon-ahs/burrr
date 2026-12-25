@@ -79,10 +79,7 @@ void main() {
 
       final first = await databaseFactoryFfi.openDatabase(
         path,
-        options: OpenDatabaseOptions(
-          version: 1,
-          onCreate: migrations.onCreate,
-        ),
+        options: OpenDatabaseOptions(version: 1, onCreate: migrations.onCreate),
       );
       await first.insert('notes', {'title': 'first'});
       await first.close();

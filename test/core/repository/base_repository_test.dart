@@ -52,9 +52,7 @@ void main() {
     });
 
     test('maps unknown errors to UnexpectedFailure', () async {
-      final result = await repository.run(
-        () async => throw StateError('boom'),
-      );
+      final result = await repository.run(() async => throw StateError('boom'));
 
       expect(
         result,

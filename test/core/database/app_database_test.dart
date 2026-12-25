@@ -23,10 +23,7 @@ const DatabaseMigrations _versionTwo = DatabaseMigrations([
       'CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT NOT NULL)',
     ],
   ),
-  Migration(
-    version: 2,
-    statements: ['ALTER TABLE notes ADD COLUMN body TEXT'],
-  ),
+  Migration(version: 2, statements: ['ALTER TABLE notes ADD COLUMN body TEXT']),
 ]);
 
 const DatabaseMigrations _brokenVersionTwo = DatabaseMigrations([
@@ -58,9 +55,7 @@ void main() {
         'burrr_database_test_',
       );
       databasePath = p.join(temporaryDirectory.path, 'burrr.db');
-      backupDirectory = Directory(
-        p.join(temporaryDirectory.path, 'backups'),
-      );
+      backupDirectory = Directory(p.join(temporaryDirectory.path, 'backups'));
     });
 
     tearDown(() async {

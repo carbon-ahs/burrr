@@ -21,19 +21,14 @@ class DatabaseMigrations {
   final List<Migration> migrations;
 
   /// Highest schema version known to this build.
-  int get latestVersion => migrations
-      .map((migration) => migration.version)
-      .reduce(max);
+  int get latestVersion =>
+      migrations.map((migration) => migration.version).reduce(max);
 
   Future<void> onCreate(Database database, int version) {
     return _run(database, fromVersion: 0, toVersion: version);
   }
 
-  Future<void> onUpgrade(
-    Database database,
-    int oldVersion,
-    int newVersion,
-  ) {
+  Future<void> onUpgrade(Database database, int oldVersion, int newVersion) {
     return _run(database, fromVersion: oldVersion, toVersion: newVersion);
   }
 

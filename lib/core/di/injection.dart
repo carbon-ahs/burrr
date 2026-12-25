@@ -1,12 +1,15 @@
 import 'dart:io';
 
+import 'package:burrr/core/database/app_database.dart';
+import 'package:burrr/core/database/database_backup.dart';
+import 'package:burrr/core/database/database_migrations.dart';
+import 'package:burrr/features/entries/data/datasources/entry_local_data_source.dart';
+import 'package:burrr/features/entries/data/repositories/entry_repository_impl.dart';
+import 'package:burrr/features/entries/domain/repositories/entry_repository.dart';
+import 'package:burrr/features/entries/domain/usecases/add_entry.dart';
 import 'package:get_it/get_it.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart' as sqflite;
-
-import '../database/app_database.dart';
-import '../database/database_backup.dart';
-import '../database/database_migrations.dart';
 
 final GetIt getIt = GetIt.instance;
 
@@ -29,5 +32,17 @@ Future<void> configureDependencies() async {
       ),
       migrations: DatabaseMigrations.standard,
     ),
+  );
+
+  getIt.registerLazySingleton<EntryLocalDataSource>(
+    () => EntryLocalDataSource(getIt<AppDatabase>()),
+  );
+
+  getIt.registerLazySingleton<EntryRepository>(
+    () => EntryRepositoryImpl(getIt<EntryLocalDataSource>()),
+  );
+
+  getIt.registerLazySingleton<AddEntry>(
+    () => AddEntry(getIt<EntryRepository>()),
   );
 }

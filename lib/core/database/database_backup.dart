@@ -54,12 +54,13 @@ class DatabaseBackup {
     }
 
     final entities = await backupDirectory.list().toList();
-    final backups = entities
-        .whereType<File>()
-        .where((file) => p.extension(file.path) == '.db')
-        .toList()
-      // File names contain a sortable timestamp, so the newest sort first.
-      ..sort((a, b) => p.basename(b.path).compareTo(p.basename(a.path)));
+    final backups =
+        entities
+            .whereType<File>()
+            .where((file) => p.extension(file.path) == '.db')
+            .toList()
+          // File names contain a sortable timestamp, so the newest sort first.
+          ..sort((a, b) => p.basename(b.path).compareTo(p.basename(a.path)));
 
     for (final file in backups.skip(maxBackups)) {
       await file.delete();

@@ -5,5 +5,36 @@
 /// text has placeholders.
 abstract final class AppStrings {
   static const String appName = 'Burrr';
-  static const String defaultVersion = '0.0.0';
+
+  // Entry form
+  static const String addEntry = 'Add entry';
+  static const String newEntryTitle = 'New entry';
+  static const String amountRequiredError = 'Enter an amount greater than zero';
+  static const String clear = 'Clear';
+  static const String backspace = 'Backspace';
+  static const String keyDoubleZero = '00';
+  static const String saveEntry = 'Save entry';
+  static const String entrySaved = 'Entry saved';
+  static const String occurredAtLabel = 'Time';
+  static const String paymentModeLabel = 'Payment';
+  static const String paymentModeCash = 'Cash';
+  static const String paymentModeCard = 'Card';
+  static const String paymentModeMobileBanking = 'Mobile banking';
+  static const String noteLabel = 'Note (optional)';
+  static const String noteHint = 'Add a note';
+
+  // Errors
+  static const String databaseFailure =
+      'Could not save data. Please try again.';
+  static const String validationFailure =
+      'Please check the details and try again.';
+  static const String csvFailure = 'Could not read or write the CSV file.';
+  static const String unexpectedFailure =
+      'Something went wrong. Please try again.';
+
+  /// Label for a single numeric keypad key.
+  static String digit(int value) => '$value';
+
+  /// Label for a quick-add amount chip, for example `+500`.
+  static String quickAmountLabel(int amount) => '+$amount';
 }
