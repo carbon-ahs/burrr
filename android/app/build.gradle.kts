@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "burrr.ahsan.dpdns.burrr"
+    namespace = "burrr.ahsan.dpdns.org"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -20,8 +20,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "burrr.ahsan.dpdns.burrr"
+        applicationId = "burrr.ahsan.dpdns.org"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

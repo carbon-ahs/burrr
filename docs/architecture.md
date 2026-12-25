@@ -1,0 +1,478 @@
+# Burrr — Architecture
+
+This document describes how Burrr is structured, why it is structured that way, and the rules
+that keep it maintainable as features are added. It is a design reference for developers and
+AI agents. For setup commands and contributor rules see `AGENTS.md`; for the product summary
+and contracts see `README.md`.
+
+> Status: the core foundation is implemented (error types, base repository, SQLite schema,
+> migrations, backups, dependency injection, router shell). Feature layers, UI, and data
+> transfer are planned; this document describes the target architecture they must follow.
+
+---
+
+## 1. Goals and constraints
+
+| Goal | Architectural consequence |
+| --- | --- |
+| Works fully offline | SQLite is the source of truth; no feature needs the network to read or write entries. |
+| Fast, low-friction entry | One bottom sheet with a custom keypad and quick-add chips; form logic lives in a dedicated Bloc. |
+| User data survives updates | Versioned migrations, automatic file backup before upgrade, restore on failure, plus CSV export/import. |
+| Sync can be added later without a rewrite | Outbox table, soft deletes, UUID primary keys, and timestamps from day one. |
+| Human-readable code | Feature-first layout, small classes, explicit boundaries, no clever abstractions. |
+| Testable | Business logic sits in domain and blocs; data sources and blocs are tested with fakes/mocks. |
+| Android-first, cross-platform later | Domain and presentation contain no platform-specific code; storage is behind repository interfaces. |
+
+Out of scope for the MVP: billing/invoicing, patient records, accounts, networking, analytics,
+localization.
+
+---
+
+## 2. System overview
+
+Burrr is a single Flutter application organized by feature. Each feature is split into three
+layers with a strict dependency rule:
+
+```text
+                 ┌──────────────────────────────────────────────┐
+                 │              Presentation                  │
+                 │  Pages, Views, Widgets, Blocs/Cubits        │
+                 │  - renders state, sends events                │
+                 │  - business logic only in blocs/cubits        │
+                 └───────────────────┬──────────────────────────┘
+                                     │ depends on
+                                     ▼
+                 ┌──────────────────────────────────────────────┐
+                 │                 Domain                       │
+                 │  Entities, Repository contracts, Use cases   │
+                 │  - pure Dart, no Flutter/sqflite imports      │
+                 │  - one use case = one callable class          │
+                 └───────────────────▲──────────────────────────┘
+                                     │ implements contracts
+                 ┌───────────────────┴──────────────────────────┐
+                 │                  Data                        │
+                 │  Models, Local data sources, Repositories    │
+                 │  - SQLite via sqflite, files via dart:io      │
+                 │  - exceptions mapped to Failure via base repo │
+                 └──────────────────────────────────────────────┘
+
+  Cross-cutting core: error types, base repository, database, DI, strings, utils, sync seam
+```
+
+Unidirectional data flow for a user action:
+
+1. A widget calls a Bloc/Cubit method or adds an event.
+2. The Bloc/Cubit calls a use case.
+3. The use case calls a repository contract.
+4. The repository implementation asks a data source to read/write SQLite (or a file).
+5. The data source throws an exception on failure; the repository converts it to
+   `Left(Failure)` and success to `Right(value)`.
+6. The Bloc/Cubit maps the result into a new state; the View rebuilds.
+
+---
+
+## 3. Directory structure
+
+```text
+lib/
+  main.dart                         # bootstrap: bindings, DI, runApp
+  app/
+    app.dart                        # MaterialApp, theme, router
+    router/app_router.dart          # go_router route table
+    theme/app_theme.dart            # light/dark ThemeData built from one seed
+  core/
+    constants/app_strings.dart      # every user-facing string
+    database/
+      app_database.dart             # connection owner, version check, backup/restore
+      database_migrations.dart      # ordered Migration list, runner
+      database_backup.dart          # file copy, retention, restore
+    di/injection.dart               # get_it registrations
+    error/
+      failures.dart                 # sealed Failure hierarchy
+      exceptions.dart               # sealed AppException hierarchy
+    repository/base_repository.dart # execute() -> Either<Failure, T>
+    sync/                           # outbox constants/contracts (future sync)
+    utils/                          # money formatter, date range helpers
+  features/
+    entries/
+      domain/
+        entities/                   # IncomeEntry, PaymentMode
+        repositories/               # EntryRepository contract
+        usecases/                   # AddEntry, UpdateEntry, DeleteEntry, WatchEntries, ...
+      data/
+        models/                     # EntryModel (row <-> entity mapping)
+        datasources/                # EntryLocalDataSource (sqflite queries)
+        repositories/               # EntryRepositoryImpl
+      presentation/
+        bloc/                       # EntryFormBloc and friends
+        pages/                      # provides blocs
+        views/                      # consumes blocs and renders UI
+        widgets/                    # keypad, quick amount chips, etc.
+    dashboard/
+      domain/                       # DashboardRange, IncomeSummary
+      presentation/                 # DashboardBloc, dashboard page/view/widgets
+    data_transfer/
+      domain/                       # CSV codec contract, ImportPreview
+      data/                         # CsvEntryCodec, file picker/share wrappers
+      presentation/                 # export/import blocs, preview page
+    settings/
+      presentation/                 # theme toggle, data management entry points
+test/
+  core/                             # mirrors lib/core structure
+  features/                         # mirrors lib/features structure
+  helpers/                          # shared test helpers (pumpApp, fakes, fixtures)
+docs/
+  architecture.md                   # this document
+  initial-instractions.md           # original requirements (reference)
+```
+
+Rules:
+
+- Feature folders are created only when the feature is implemented.
+- Tests mirror the `lib/` path one-to-one (`lib/features/entries/domain/usecases/add_entry.dart`
+  ↔ `test/features/entries/domain/usecases/add_entry_test.dart`).
+- Shared code goes in `core/` only when at least two features need it; feature-specific code
+  stays inside the feature.
+
+---
+
+## 4. Layer responsibilities and dependency rules
+
+### Dependency direction
+
+`presentation → domain ← data`. Also allowed: any layer → `core`; feature → another feature's
+`domain` only (never its `data` or `presentation`).
+
+Forbidden:
+
+- `domain` importing Flutter, `sqflite`, `dart:io`, or data/presentation code.
+- `presentation` importing data sources, `sqflite`, or models directly.
+- One feature's `presentation` importing another feature's `presentation` (navigation happens
+  through `go_router`, shared state through repositories).
+- Bloc-to-bloc dependencies.
+
+### Domain layer
+
+- **Entities:** immutable value objects built with `Equatable`; pure Dart. Example shape of an
+  entry: id, amount (whole BDT), occurredAt, note, paymentMode, createdAt, updatedAt,
+  deletedAt.
+- **Repository contracts:** abstract classes returning `Future<Either<Failure, T>>` (or
+  `Stream` where needed). Named from the consumer's perspective (`EntryRepository`).
+- **Use cases:** one class, one public `call` method, one responsibility. They receive the
+  repository through the constructor. Examples:
+  - `AddEntry` — validates the entity, calls `EntryRepository.add`.
+  - `UpdateEntry` — updates an existing entry.
+  - `DeleteEntry` — soft-deletes an entry.
+  - `GetEntriesInRange` — entries whose `occurredAt` falls inside a range, ordered by time.
+  - `GetEntryById` — single entry lookup for the edit form.
+  - Dashboard calculations (totals, averages, daily buckets) live in a domain helper/use case
+    so they are testable without UI.
+
+### Data layer
+
+- **Models** hold mapping to and from SQLite rows and CSV rows. Keeping mapping out of entities
+  prevents storage details from leaking into the domain.
+- **Local data sources** own SQL. Example: `EntryLocalDataSource` takes the `AppDatabase`,
+  performs queries, and throws `DatabaseException` on unexpected failures.
+- **Repository implementations** extend `BaseRepository`, accept data sources, call
+  `execute(...)`, validate input where appropriate, and translate exceptions into domain
+  results. They also append outbox rows in the same transaction as the entry write.
+- File-based features (CSV import/export) wrap `dart:io`/plugin calls in dedicated services
+  that can be faked in tests.
+
+### Presentation layer
+
+- **Pages** are thin: create/provide the Bloc (with dependencies from `get_it`), dispatch the
+  initial event, and host the View.
+- **Views** are widgets with a `@visibleForTesting` constructor that accepts an already
+  constructed Bloc, consume state via `BlocBuilder`/`BlocSelector`/`BlocListener`, and never
+  contain business logic or string literals.
+- **Widgets** are reusable presentation pieces scoped to the feature.
+- Business rules (validation, calculation, formatting decisions) only live in blocs/cubits or
+  domain; views only format with shared formatters and render.
+
+---
+
+## 5. Cross-cutting core
+
+### Error handling
+
+Two parallel sealed hierarchies:
+
+- `AppException` (data layer): `DatabaseException`, `ValidationException`, `CsvException`.
+- `Failure` (domain boundary): `DatabaseFailure`, `ValidationFailure`, `CsvFailure`,
+  `UnexpectedFailure`. All extend `Equatable`.
+
+`BaseRepository.execute(action)` catches `AppException` and maps it to the matching `Failure`;
+any other error becomes `UnexpectedFailure`. Repositories return `Either<Failure, T>` from
+`dartz`. UI maps the failure **type** to a message from `AppStrings`, never showing
+developer-facing exception text directly.
+
+### Dependency injection
+
+`get_it` is configured once in `lib/core/di/injection.dart`, called from `main`.
+
+- `AppDatabase` = lazy singleton (connection opened on first access).
+- Data sources, repositories, and use cases = lazy singletons.
+- Blocs/Cubits are created per screen by `BlocProvider` (not global singletons), so their
+  lifecycle matches the page; app-wide cubits such as the theme cubit are provided above the
+  router.
+
+### Routing
+
+`go_router` owns navigation. Planned route table:
+
+| Route | Purpose |
+| --- | --- |
+| `/` | Dashboard |
+| `/entries/new` (or dashboard bottom sheet) | New entry form |
+| `/entries/:id/edit` | Edit existing entry |
+| `/settings` | Theme toggle, CSV export/import entry points |
+| `/settings/import` | CSV import preview and confirmation |
+
+Entry creation is designed as a draggable bottom sheet opened from the FAB on the dashboard.
+Navigation returns a result (for example "entry saved") so the underlying screen can refresh.
+
+### Strings
+
+No localization framework. Every user-facing string lives in
+`lib/core/constants/app_strings.dart` as a `static const` or `static String` method for
+parameterized messages. Widgets, pages, views, and blocs contain no text literals. CSV
+column names and database constants are protocol/storage identifiers, not UI strings, and live
+with their codecs.
+
+### Money, dates, and identifiers
+
+- Money: whole Bangladeshi Taka stored and passed as `int`; rendered by one shared currency
+  formatter as `৳1,000`.
+- Timestamps: stored as integer milliseconds since epoch (UTC). Local-day grouping and range
+  boundaries are computed in one place (utils/domain helper), never ad hoc in widgets.
+- Ranges: Day = local midnight to next local midnight; Week = Monday to next Monday; Month =
+  first day to first day of next month; Custom = inclusive start/end dates converted to
+  boundaries in local time.
+- Identifiers: UUID v4 strings generated at creation time. IDs are never reused.
+
+---
+
+## 6. Database architecture
+
+### Schema version 1
+
+**`entries`**
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | TEXT PK | UUID v4 |
+| `amount` | INTEGER NOT NULL | whole BDT |
+| `occurred_at` | INTEGER NOT NULL | ms since epoch; the time of payment |
+| `note` | TEXT NULL | optional |
+| `payment_mode` | TEXT NOT NULL DEFAULT 'cash' | `cash`, `card`, `mobileBanking` |
+| `created_at` | INTEGER NOT NULL | ms since epoch |
+| `updated_at` | INTEGER NOT NULL | ms since epoch |
+| `deleted_at` | INTEGER NULL | soft delete marker |
+
+Index: `idx_entries_occurred_at (occurred_at)`.
+
+**`sync_outbox`**
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | INTEGER PK AUTOINCREMENT | |
+| `entity_type` | TEXT NOT NULL | `entry` |
+| `entity_id` | TEXT NOT NULL | entity UUID |
+| `operation` | TEXT NOT NULL | `upsert` or `delete` |
+| `created_at` | INTEGER NOT NULL | ms since epoch |
+| `attempt_count` | INTEGER NOT NULL DEFAULT 0 | |
+| `last_error` | TEXT NULL | |
+
+Index: `idx_sync_outbox_entity (entity_type, entity_id)`.
+
+### Write rules
+
+- Every entry create/update appends an outbox row with operation `upsert`; delete writes a
+  soft delete (`deleted_at`, `updated_at`) and appends operation `delete`. Both happen in the
+  same SQLite transaction as the entry change.
+- All reads for the app filter `deleted_at IS NULL`.
+- Sorting is by `occurred_at` (with a stable tiebreaker such as `created_at`).
+
+### Migrations
+
+- Migrations are an ordered immutable list of `(version, statements)`.
+- New schema changes append a new version. Existing migrations are never edited or reordered.
+- `DatabaseMigrations` runs only versions greater than the current `user_version`.
+
+### Data safety on upgrade
+
+`AppDatabase` opens the database through this sequence:
+
+1. Resolve the database path and read `PRAGMA user_version` (if the file exists).
+2. If the current version is lower than the app's latest version, copy the database file to
+   the backups directory with a name containing the old version and a sortable timestamp.
+3. Open the database with `onCreate`/`onUpgrade` running the required migrations.
+4. If opening or migrating throws, restore the backup over the database file (removing SQLite
+   sidecar files `-wal`, `-shm`, `-journal`) and rethrow so the UI can report a failure.
+
+Backups are kept in a `backups/` directory next to the database; the newest three are
+retained. Restoring happens only when a backup was taken during the current open attempt.
+
+---
+
+## 7. Sync readiness (future)
+
+The MVP has no networking. The design leaves a clean seam:
+
+- Server-assignable identity: UUID primary keys.
+- Deletion propagation: soft deletes with timestamps.
+- Change tracking: `sync_outbox` rows written transactionally on every local mutation.
+- Conflict resolution later based on `updated_at` (last write wins) with server-side rules.
+- Data access already goes through repository contracts, so a remote data source can be added
+  without touching domain or presentation.
+
+When sync is introduced: add a `sync/` feature with an outbox processor, a Dio-based remote
+data source with interceptors (auth, retry/backoff, logging), a generic API handler mapping
+HTTP responses/errors to `Either`, and a sync-status indicator. No Dio code exists today.
+
+---
+
+## 8. State management
+
+Every Bloc/Cubit follows the installed bloc skill in `.agents/skills/bloc`.
+
+### Rules
+
+- Sealed events named `BlocSubject` + `Noun` + `VerbPastTense` (for example
+  `EntryFormSubmitted`, `EntryFormQuickAmountTapped`).
+- States are sealed classes when every state is distinct, or a single class with a status
+  enum plus `copyWith` when previous data persists during loading/submission. All states and
+  events extend `Equatable`.
+- `emit` only inside the handler or cubit method that owns the operation.
+- No bloc-to-bloc dependencies. Screens communicate via returned navigation results or shared
+  repositories.
+- Use `blocTest()` from `bloc_test` with `mocktail` for all bloc/cubit tests.
+- Catch failures from use cases inside the bloc, report them with `addError` when useful, and
+  emit a failure state carrying a `Failure` (or an error kind) that the View maps to strings.
+
+### Planned units
+
+| Unit | Type | Responsibility |
+| --- | --- | --- |
+| `EntryFormBloc` | Bloc | Amount entry via keypad/chips, optional date-time, payment mode, note, validation, create/update/delete submission. |
+| `DashboardBloc` | Bloc | Selected range (Day/Week/Month/Custom), range navigation, loading entries, exposing summary and daily breakdown. |
+| `ImportExportBloc` (or `BackupBloc`) | Bloc | Export creation/sharing and CSV import file selection → preview → commit flow. |
+| `ThemeCubit` | Cubit | Current `ThemeMode`; loads from and persists to `SharedPreferences`. |
+
+Dashboard calculations are performed by domain code called from the bloc, so they can be
+unit-tested without widgets.
+
+---
+
+## 9. Presentation design (planned)
+
+### Entry form bottom sheet
+
+- Opened from the dashboard FAB; draggable modal sheet.
+- Large amount readout formatted with the shared currency formatter.
+- Custom in-sheet numeric keypad (digits, `00`, backspace, clear) so the system keyboard does
+  not cover the layout.
+- Quick-add chip row: `+1000`, `+500`, `+200`, `+100`, `+50` (BDT); tapping adds to the
+  current amount.
+- Date/time picker chip (defaults to now), payment mode chips (default Cash), optional note.
+- Save action dispatches `EntryFormSubmitted`; validation errors come from state.
+- Editing reuses the same form pre-filled from an entry.
+
+### Dashboard
+
+- App bar with settings action.
+- Range selector with previous/next navigation; custom range uses a date range picker.
+- Summary card(s): total income, entry count, average per calendar day in the range.
+- Daily bar chart using `syncfusion_flutter_charts`.
+- Per-day grouped list of entries with day totals; tapping an entry opens edit.
+- Refreshes after an entry is created, edited, or deleted (navigation result or reload event).
+
+### Theme
+
+- Light and dark `ThemeData` generated from a single seed color; Material 3.
+- `ThemeMode` (light/dark/system) persisted through `SharedPreferences` by `ThemeCubit`, used
+  above the router in `MaterialApp.router`.
+
+### Settings
+
+- Theme mode segmented control.
+- CSV export and import entry points (leading to the data transfer flow), with plain-language
+  descriptions.
+
+---
+
+## 10. CSV data transfer architecture
+
+### Format (version 1)
+
+Header columns:
+`version,id,amount,occurred_at,payment_mode,note,created_at,updated_at,deleted_at`.
+
+- `amount` is a whole BDT integer; timestamps are ISO-8601 UTC; empty `deleted_at` for active
+  rows. Export excludes soft-deleted rows.
+- Header row is mandatory. Parsing is by column name, ignoring unknown columns and tolerating
+  any column order.
+- Required columns: `version`, `id`, `amount`, `occurred_at`. Optional missing columns get
+  defaults (`payment_mode = cash`, `note = null`, timestamps derived from `occurred_at`).
+
+### Versioning policy
+
+- Missing or unreadable `version` → the file is rejected.
+- Version newer than the app supports → rejected with a message telling the user to update
+  the app.
+- Older version → each older version has an upgrade step to the next version before normal
+  parsing; steps are registered in order and never removed until the version is unsupported.
+- Version 1 is the current format; the chain starts here.
+
+### Import pipeline
+
+1. **Pick file:** user selects a CSV file.
+2. **Read and parse:** decode rows, check header/version, parse each row independently.
+3. **Validate:** required fields, integer amount, valid timestamps, known payment mode,
+   duplicate IDs inside the file. Errors are collected with row numbers rather than aborting
+   on the first bad row.
+4. **Preview:** show totals for new, updated, unchanged (same or older `updated_at`), and
+   invalid rows; list validation errors; allow cancel or confirm.
+5. **Commit:** in one SQLite transaction insert/update valid rows using last-write-wins by
+   `updated_at`, append outbox rows, and report a result summary.
+6. **Export:** query active entries in the selected scope, write the versioned CSV, and share
+   it through the platform share sheet.
+
+The CSV codec, version upgrader, validator, and preview computation are pure Dart and unit
+tested; file picking and sharing are thin service wrappers around plugins.
+
+---
+
+## 11. Testing strategy
+
+| Area | Approach |
+| --- | --- |
+| Domain use cases | Unit tests with mocked repositories (`mocktail`). |
+| Dashboard calculations | Pure unit tests for range boundaries, totals, averages, and daily buckets. |
+| Repositories | Unit tests against in-memory/temporary SQLite via `sqflite_common_ffi`. |
+| Data sources | Tests through the real database wrapper using `sqflite_common_ffi`. |
+| Migrations & backups | Tests that create an old-version database, upgrade, verify data, force a failing upgrade and verify restore. |
+| CSV codec | Round-trip, reordered columns, unknown extra columns, missing required columns, bad rows, version newer/older, quoting/escaping. |
+| Blocs/Cubits | `blocTest()` per handler/method covering success and failure states. |
+| Pages/Views | Widget tests with mocked blocs (via `MockBloc`/`MockCubit`) for key states. |
+
+Definition of done for any change: `fvm flutter analyze` clean, `fvm flutter test` green,
+formatting applied.
+
+---
+
+## 12. Future evolution
+
+- **Android home-screen widget:** will read/write through the same repository layer (or a small
+  dedicated platform channel backed by the same database). Keep entry creation logic in a
+  reusable use case rather than inside the bottom sheet.
+- **Sync/backup:** add the outbox processor, Dio client, interceptors, and generic API handler
+  as described in section 7. The outbox schema may gain columns through a new migration.
+- **iOS:** the feature architecture is platform-agnostic; only plugin setup and any
+  widget-specific code need platform work.
+- **Web:** requires replacing the SQLite implementation behind the same repository contracts
+  (for example a web SQLite build or a backend-backed source). Views and blocs stay unchanged.
+- **New entry fields:** add a migration, extend entity/model, update CSV version with an
+  upgrade step, update forms and tests.

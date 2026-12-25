@@ -254,7 +254,7 @@ Android SDK licenses may need accepting before a device build works:
 
 - [x] Requirements and decisions documented
 - [x] Flutter project scaffold
-- [ ] `AGENTS.md`, FVM pin, dependencies, lint rules
+- [x] `AGENTS.md`, FVM pin, dependencies, lint rules
 - [ ] Core: strings, failures, base repository, database + migrations + backups, theme, DI, router
 - [ ] Entries: model, data source, repository, use cases, entry form sheet (keypad + quick chips)
 - [ ] Dashboard: range selector, summaries, bar chart, per-day list
