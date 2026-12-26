@@ -1,6 +1,8 @@
 # Plan: Android quick-add home screen widget
 
-Status: planned, not implemented. No code has been written for this feature yet.
+Status: implemented with the custom bridge route (no new Flutter package). See
+`docs/features/quick-add-widget.md` for the walkthrough of what was actually built; this
+file is kept as the original plan.
 
 ## Goal
 

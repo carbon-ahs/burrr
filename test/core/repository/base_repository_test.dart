@@ -51,6 +51,17 @@ void main() {
       expect(result, const Left<Failure, int>(CsvFailure('bad header')));
     });
 
+    test('maps WidgetBridgeException to UnexpectedFailure', () async {
+      final result = await repository.run(
+        () async => throw const WidgetBridgeException('bridge down'),
+      );
+
+      expect(
+        result,
+        const Left<Failure, int>(UnexpectedFailure('bridge down')),
+      );
+    });
+
     test('maps unknown errors to UnexpectedFailure', () async {
       final result = await repository.run(() async => throw StateError('boom'));
 

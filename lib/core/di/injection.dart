@@ -10,6 +10,11 @@ import 'package:burrr/features/entries/domain/repositories/entry_repository.dart
 import 'package:burrr/features/entries/domain/usecases/add_entry.dart';
 import 'package:burrr/features/entries/domain/usecases/get_all_entries.dart';
 import 'package:burrr/features/entries/domain/usecases/get_recent_entries.dart';
+import 'package:burrr/features/home_widget/data/datasources/quick_add_widget_platform_data_source.dart';
+import 'package:burrr/features/home_widget/data/repositories/quick_add_widget_repository_impl.dart';
+import 'package:burrr/features/home_widget/domain/repositories/quick_add_widget_repository.dart';
+import 'package:burrr/features/home_widget/domain/usecases/add_quick_entry.dart';
+import 'package:burrr/features/home_widget/presentation/quick_add_widget_background_handler.dart';
 import 'package:burrr/features/settings/data/datasources/theme_local_data_source.dart';
 import 'package:burrr/features/settings/data/repositories/theme_repository_impl.dart';
 import 'package:burrr/features/settings/domain/repositories/theme_repository.dart';
@@ -69,6 +74,26 @@ Future<void> configureDependencies() async {
 
   getIt.registerLazySingleton<GetLastSevenDaysIncome>(
     () => GetLastSevenDaysIncome(getIt<EntryRepository>()),
+  );
+
+  getIt.registerLazySingleton<AddQuickEntry>(
+    () => AddQuickEntry(getIt<AddEntry>()),
+  );
+
+  getIt.registerLazySingleton<QuickAddWidgetPlatformDataSource>(
+    QuickAddWidgetPlatformDataSource.new,
+  );
+
+  getIt.registerLazySingleton<QuickAddWidgetRepository>(
+    () =>
+        QuickAddWidgetRepositoryImpl(getIt<QuickAddWidgetPlatformDataSource>()),
+  );
+
+  getIt.registerLazySingleton<QuickAddWidgetBackgroundHandler>(
+    () => QuickAddWidgetBackgroundHandler(
+      repository: getIt<QuickAddWidgetRepository>(),
+      addQuickEntry: getIt<AddQuickEntry>(),
+    ),
   );
 
   getIt.registerLazySingleton<ThemeLocalDataSource>(

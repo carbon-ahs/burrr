@@ -22,3 +22,9 @@ final class ValidationException extends AppException {
 final class CsvException extends AppException {
   const CsvException(super.message);
 }
+
+/// Thrown when the quick-add widget platform bridge fails or replies with
+/// unexpected data.
+final class WidgetBridgeException extends AppException {
+  const WidgetBridgeException(super.message);
+}

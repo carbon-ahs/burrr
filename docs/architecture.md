@@ -6,9 +6,10 @@ AI agents. For setup commands and contributor rules see `AGENTS.md`; for the pro
 and contracts see `README.md`.
 
 > Status: core foundation, entry creation, the dashboard (last-seven-days line chart plus
-> recent payments and the all-payments list), bottom navigation, and the Settings dark/light
-> theme switch are implemented. Data transfer and more settings are planned; this document
-> describes the target architecture they must follow.
+> recent payments and the all-payments list), bottom navigation, the Settings dark/light
+> theme switch, and the Android quick-add home screen widget are implemented. Data transfer
+> and more settings are planned; this document describes the target architecture they must
+> follow.
 
 ---
 
@@ -116,6 +117,11 @@ lib/
     dashboard/
       domain/                       # DailyIncome, GetLastSevenDaysIncome
       presentation/                 # DashboardBloc, DashboardPage/View, weekly chart, recent payments
+    home_widget/
+      domain/                       # QuickAddRequest, QuickAddWidgetRepository, AddQuickEntry
+      data/                         # QuickAddWidgetPlatformDataSource, QuickAddWidgetRepositoryImpl
+      presentation/                 # QuickAddWidgetBackgroundHandler (no Flutter UI)
+      quick_add_widget_entrypoint.dart # headless Dart bootstrap for the Android widget
     data_transfer/
       domain/                       # CSV codec contract, ImportPreview
       data/                         # CsvEntryCodec, file picker/share wrappers
@@ -206,9 +212,11 @@ Forbidden:
 
 Two parallel sealed hierarchies:
 
-- `AppException` (data layer): `DatabaseException`, `ValidationException`, `CsvException`.
+- `AppException` (data layer): `DatabaseException`, `ValidationException`, `CsvException`,
+  `WidgetBridgeException` (quick-add widget channel).
 - `Failure` (domain boundary): `DatabaseFailure`, `ValidationFailure`, `CsvFailure`,
-  `UnexpectedFailure`. All extend `Equatable`.
+  `UnexpectedFailure`. All extend `Equatable`. A `WidgetBridgeException` maps to
+  `UnexpectedFailure`.
 
 `BaseRepository.execute(action)` catches `AppException` and maps it to the matching `Failure`;
 any other error becomes `UnexpectedFailure`. Repositories return `Either<Failure, T>` from
@@ -489,9 +497,14 @@ formatting applied.
 
 ## 12. Future evolution
 
-- **Android home-screen widget:** will read/write through the same repository layer (or a small
-  dedicated platform channel backed by the same database). Keep entry creation logic in a
-  reusable use case rather than inside the bottom sheet.
+- **Android home-screen quick-add widget (implemented, Android only):** the native widget
+  collects digits in Kotlin (`QuickAddWidgetProvider` + `RemoteViews` layouts) and, on `+`,
+  starts a headless Flutter engine without opening an Activity. The Dart entry point
+  (`quickAddWidgetMain` in `lib/main.dart`) calls the `AddEntry` use case through the regular
+  repository and database, so the entry and its outbox row are written transactionally. The
+  feature lives in `lib/features/home_widget/` and is described in
+  `docs/features/quick-add-widget.md`. It uses a small custom `MethodChannel`
+  (`burrr/quick_add_widget`) rather than a third-party package.
 - **Sync/backup:** add the outbox processor, Dio client, interceptors, and generic API handler
   as described in section 7. The outbox schema may gain columns through a new migration.
 - **iOS:** the feature architecture is platform-agnostic; only plugin setup and any
