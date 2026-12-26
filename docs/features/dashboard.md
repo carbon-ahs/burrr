@@ -22,8 +22,9 @@ glance: how much income came in over the last seven days, and what were the last
    - the note when one was entered, and the payment-mode name;
    - when the payment happened, for example `25 Dec, 9:30 AM`.
 5. If there are no payments yet, the list shows **No payments yet**.
-6. Tapping **See all** opens the **All payments** screen (`/entries`), which lists every active
-   payment, newest first, with the same row layout.
+6. Tapping **See all** switches to the **Entries** tab (`/entries`), which lists every active
+   payment, newest first, with the same row layout. The bottom navigation has three tabs:
+   **Dashboard**, **Entries**, and **Settings**.
 7. Tapping the **+** floating button opens the new-entry sheet. After saving, the dashboard
    reloads and shows the new payment and updated chart immediately, along with the `Entry saved`
    confirmation.
@@ -54,8 +55,8 @@ The feature follows the architecture in `docs/architecture.md`: presentation →
 | `lib/features/entries/presentation/views/all_entries_view.dart` | Loading, error, empty, and list states for all payments. |
 | `lib/features/entries/presentation/bloc/all_entries_bloc.dart` | Handles `AllEntriesDataRequested` and exposes `AllEntriesState`. |
 | `lib/features/entries/presentation/widgets/entry_payment_tile.dart` | Payment card used by the all-payments list. |
-| `lib/app/router/app_routes.dart` | Route path constants: `/` and `/entries`. |
-| `lib/app/router/app_router.dart` | Maps `/` to `DashboardPage` and `/entries` to `AllEntriesPage`. |
+| `lib/app/router/app_routes.dart` | Route path constants: `/`, `/entries`, `/settings`. |
+| `lib/app/router/app_router.dart` | Maps the `/` and `/entries` branches (plus Settings) inside the bottom-navigation shell. |
 | `lib/core/di/injection.dart` | Registers `GetRecentEntries`, `GetAllEntries`, and `GetLastSevenDaysIncome`. |
 | `lib/core/constants/app_strings.dart` | Every label and message shown on these screens. |
 | `lib/core/utils/money_formatter.dart` | Whole Taka formatting (`৳1,000`) and the compact chart-axis format (`৳1K`). |
@@ -112,7 +113,7 @@ The same `Entries` data is used everywhere; the dashboard never writes to the da
 
 ```text
 User taps "See all"
-  → go_router pushes /entries → AllEntriesPage
+  → go_router goes to /entries (switches to the Entries bottom-nav tab) → AllEntriesPage
       → creates AllEntriesBloc with GetAllEntries
       → adds AllEntriesDataRequested
       → SQLite: SELECT ... WHERE deleted_at IS NULL

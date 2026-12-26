@@ -5,9 +5,10 @@ that keep it maintainable as features are added. It is a design reference for de
 AI agents. For setup commands and contributor rules see `AGENTS.md`; for the product summary
 and contracts see `README.md`.
 
-> Status: core foundation, entry creation, and the dashboard (last-seven-days line chart plus
-> recent payments and the all-payments list) are implemented. Data transfer and settings are
-> planned; this document describes the target architecture they must follow.
+> Status: core foundation, entry creation, the dashboard (last-seven-days line chart plus
+> recent payments and the all-payments list), bottom navigation, and the Settings dark/light
+> theme switch are implemented. Data transfer and more settings are planned; this document
+> describes the target architecture they must follow.
 
 ---
 
@@ -77,8 +78,10 @@ Unidirectional data flow for a user action:
 lib/
   main.dart                         # bootstrap: bindings, DI, runApp
   app/
-    app.dart                        # MaterialApp, theme, router
-    router/app_router.dart          # go_router route table
+    app.dart                        # MaterialApp, theme, router, app-wide ThemeCubit
+    router/app_router.dart          # go_router route table (StatefulShellRoute)
+    router/app_routes.dart          # route path constants
+    shell/app_shell_page.dart       # bottom navigation bar shell
     theme/app_theme.dart            # light/dark ThemeData built from one seed
     widgets/app_logo.dart           # Burrr logo widget used in app bars
   core/
@@ -118,7 +121,9 @@ lib/
       data/                         # CsvEntryCodec, file picker/share wrappers
       presentation/                 # export/import blocs, preview page
     settings/
-      presentation/                 # theme toggle, data management entry points
+      domain/                       # AppThemePreference, ThemeRepository, get/set use cases
+      data/                         # SharedPreferences data source, repository implementation
+      presentation/                 # ThemeCubit, ThemeState, SettingsPage/View (dark mode switch)
 test/
   core/                             # mirrors lib/core structure
   features/                         # mirrors lib/features structure
@@ -222,18 +227,22 @@ developer-facing exception text directly.
 
 ### Routing
 
-`go_router` owns navigation. Planned route table:
+`go_router` owns navigation. The app uses a `StatefulShellRoute.indexedStack` with a bottom
+navigation bar (`AppShellPage`) and three branches:
 
 | Route | Purpose |
 | --- | --- |
-| `/` | Dashboard |
+| `/` | Dashboard (tab 0) |
+| `/entries` | All payments / entries list (tab 1); also reached from **See all** |
+| `/settings` | Settings: dark/light mode switch (tab 2) |
 | `/entries/new` (or dashboard bottom sheet) | New entry form |
 | `/entries/:id/edit` | Edit existing entry |
-| `/settings` | Theme toggle, CSV export/import entry points |
 | `/settings/import` | CSV import preview and confirmation |
 
 Entry creation is designed as a draggable bottom sheet opened from the FAB on the dashboard.
 Navigation returns a result (for example "entry saved") so the underlying screen can refresh.
+The bottom navigation shell and Settings screen are described in
+`docs/features/bottom-navigation.md` and `docs/features/settings.md`.
 
 ### Strings
 
@@ -362,7 +371,7 @@ Every Bloc/Cubit follows the installed bloc skill in `.agents/skills/bloc`.
 | `DashboardBloc` | Bloc | Loads the last-7-days daily income series and the 3 most recent payments; refreshes after a save. Range selector and summaries are future additions. |
 | `AllEntriesBloc` | Bloc | Loads every active payment for the `/entries` screen reached from **See all**. |
 | `ImportExportBloc` (or `BackupBloc`) | Bloc | Export creation/sharing and CSV import file selection → preview → commit flow. |
-| `ThemeCubit` | Cubit | Current `ThemeMode`; loads from and persists to `SharedPreferences`. |
+| `ThemeCubit` | Cubit | Implemented. Current `ThemeState`; loads from and persists to `SharedPreferences` through `ThemeRepository` and use cases. Provided above `MaterialApp.router`. |
 
 Dashboard calculations are performed by domain code called from the bloc, so they can be
 unit-tested without widgets.
@@ -398,8 +407,9 @@ unit-tested without widgets.
 ### Theme
 
 - Light and dark `ThemeData` generated from a single seed color; Material 3.
-- `ThemeMode` (light/dark/system) persisted through `SharedPreferences` by `ThemeCubit`, used
-  above the router in `MaterialApp.router`.
+- The Settings tab has a one-switch dark/light mode toggle (`Dark mode`). It is persisted in
+  `SharedPreferences` by `ThemeCubit` (registered through `ThemeRepository` and use cases) and
+  used above the router in `MaterialApp.router`. See `docs/features/settings.md`.
 
 ### Branding
 
@@ -411,9 +421,9 @@ unit-tested without widgets.
 
 ### Settings
 
-- Theme mode segmented control.
-- CSV export and import entry points (leading to the data transfer flow), with plain-language
-  descriptions.
+- Implemented: one dark/light mode switch persisted in `SharedPreferences`.
+- Planned: CSV export and import entry points (leading to the data transfer flow), with
+  plain-language descriptions.
 
 ---
 

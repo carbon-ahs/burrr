@@ -1,176 +1,224 @@
-# Plan: Android home screen widget
+# Plan: Android quick-add home screen widget
 
 Status: planned, not implemented. No code has been written for this feature yet.
 
 ## Goal
 
-Show a small home screen widget with income figures (e.g. this month's total) and a
-tap target that opens Burrr. A later version can add a quick "Add entry" button.
+A small home screen widget that adds an income entry without opening the app:
 
-## Core approach
+- an amount field showing the entered amount;
+- a `+` button that saves the amount as a new entry;
+- digits can be entered in the widget itself;
+- nothing in the widget opens Burrr (no launch activity, no deep link).
 
-Flutter cannot draw a home screen widget with Flutter widgets. The widget is a native
-Android component (`AppWidgetProvider` + `RemoteViews` XML). Flutter's job is to compute
-the numbers and hand pre-formatted strings to the native side; Kotlin only renders them.
+## Hard Android limitation: no real textbox in a widget
+
+Android home screen widgets are built from `RemoteViews`, which does **not** support
+`EditText` and cannot receive soft-keyboard input. A literal textbox with the system
+keyboard is not possible in a widget. Anyone who says otherwise is opening an Activity
+over the home screen.
+
+The two possible ways to satisfy "enter amount in the widget, `+` saves, no app opening":
+
+1. **Recommended — in-widget number pad.** The amount field is a styled `TextView`
+   showing the typed digits. Below it are small widget buttons: `0`–`9` and backspace.
+   The `+` button saves. Every tap is handled by broadcasts; the Flutter UI never opens.
+2. **Alternative — small input dialog Activity.** Tapping the field opens a tiny
+   number-pad dialog over the home screen, saves, and closes. It never shows the app,
+   but it is technically an Activity and briefly overlays the home screen. Rejected
+   for now because it goes against "no app opening".
+
+This plan uses option 1.
+
+## Widget layout
+
+Roughly 4×2 cells, resizable horizontally:
 
 ```text
-Dart (Flutter)                         Android native
-─────────────                          ──────────────
-UI after a write / app start           Widget provider reads
-  -> HomeWidgetCubit.sync()              pre-formatted strings from
-    -> use case -> EntryRepository       SharedPreferences
-    -> format with MoneyFormatter        and renders RemoteViews
-    -> save to bridge           ──►            │
-    -> trigger widget update                   │
-                                               ▼
-App screen (go_router)          ◄──   tap / button PendingIntent
+┌─────────────────────────────┐
+│  Amount          [   1 250] │   <- TextView, styled like a field
+│  1   2   3   [ + ]          │
+│  4   5   6                  │
+│  7   8   9                  │
+│  ⌫   0                      │
+└─────────────────────────────┘
 ```
 
-## Open decision: dependency
+- Amount starts empty, shows a placeholder like `0` and a "Amount" label.
+- Digits are whole Taka; no decimal point.
+- Input is capped (e.g. 9 digits and the app's amount limit); extra digits are ignored.
+- `+` is visually disabled when the amount is empty or zero and ignores taps.
+- After a successful save the pending amount resets to empty and the widget shows a
+  brief "Saved" confirmation, then the normal amount view again.
 
-`home_widget` is the standard Flutter package for this bridge. It is a **new dependency**
-and needs owner approval before implementation (AGENTS.md rule 7).
+Only `RemoteViews`-supported views are used (`TextView`, `Button`, `LinearLayout`,
+`FrameLayout`, etc.). No Flutter widgets are involved.
 
-- **Option A:** add `home_widget`. Saves/reads values in SharedPreferences and triggers
-  `updateWidget`. Less code.
-- **Option B:** hand-written `MethodChannel` plus `SharedPreferences` on both sides.
-  No new dependency, more code.
+## How taps work (no app opening)
 
-Either way the bridge lives behind a repository/data source boundary, so switching
-options only touches one file.
+All taps use broadcast `PendingIntent`s targeted at explicit app components, never
+`getActivity`. The app's main Flutter UI is never launched.
 
-## Native Android pieces
+Two kinds of tap:
 
-All under `android/app/src/main/`:
+- **Digits and backspace — handled natively in Kotlin.** Fast, no Flutter isolate
+  needed. The provider appends or removes a digit, saves the buffer for that
+  widget id in SharedPreferences, and re-renders the widget's display and `+` state.
+- **`+` — handled by a Dart background callback.** The broadcast reaches the
+  background receiver (provided by `home_widget`, or by our own receiver plus
+  engine start if we do not add the dependency). It runs a Dart entry point in a
+  background isolate, which writes the entry to the database and updates the widget.
 
-1. `res/xml/income_widget_info.xml` — provider metadata (min size, resize mode,
-   update period, preview).
-2. `res/layout/income_widget.xml` — `RemoteViews` layout. Only supported views:
-   `TextView`, `ImageView`, `Button`, `LinearLayout`, `FrameLayout`, etc. No custom views.
-3. `kotlin/.../IncomeWidgetProvider.kt` — extends `AppWidgetProvider`:
-   - `onUpdate`: read strings from SharedPreferences, build `RemoteViews`, call
-     `appWidgetManager.updateAppWidget`.
-   - set `PendingIntent`s for taps (deep link into the app) or button actions.
-4. Register the receiver in `AndroidManifest.xml` with `android:exported="true"`
-   (required on Android 12+), the `ACTION_APPWIDGET_UPDATE` intent filter, and
-   `meta-data` pointing at the provider XML.
-5. `res/values/strings.xml` — content descriptions, accessibility text, preview text.
-   These are Android resource strings, not Dart strings.
+```text
+digit / backspace tap
+  -> broadcast -> QuickAddWidgetProvider.kt
+       -> update press buffer + TextViews in place (instant)
 
-Native side rules:
++ tap
+  -> broadcast -> background receiver
+       -> Dart background isolate starts
+            -> reads pending amount for this appWidgetId
+            -> AddEntry use case (sqflite, sync_outbox row in the same transaction)
+            -> clears pending amount
+            -> saves confirmation state
+       -> provider redraws widget
+```
 
-- Never format money in Kotlin; Dart sends pre-formatted strings.
-- Never hardcode user-facing labels in Kotlin or in the Dart UI.
-- Never open the `sqflite` database from Kotlin; it would bypass the outbox, soft
-  deletes and migrations. Read only the SharedPreferences bridge.
-- Save a data version/timestamp with the values; render a neutral placeholder when
-  data is missing or stale.
-- `updatePeriodMillis` is only a fallback (Android clamps it to 30+ minutes); do not
-  rely on it for fresh numbers.
+Edge cases:
+
+- **Save failure:** keep the typed amount, mark an error state for that widget id,
+  show a short error indication; the user can tap `+` again. The Dart handler logs
+  with `addError`-style reporting and does not crash the isolate.
+- **Double tap on `+`:** ignore taps while a save for that widget is in progress
+  (native "busy" flag per widget id) so the same amount is not saved twice.
+- **Multiple widget instances:** all state is keyed by `appWidgetId`. Remove keys in
+  `onDeleted`.
+- **Widget re-added / device reboot:** missing state means an empty amount field;
+  the widget renders with no data instead of crashing.
+- **App in foreground:** the user can add via the widget while Burrr is already
+  open. Background write is a separate sqflite connection; the visible lists refresh
+  when their refresh/load events run or when the app resumes. Add an on-resume
+  refresh check if this turns out to be visible.
+- **Payment mode, date, note:** widget entries use `cash`, "now" as `occurredAt`,
+  and no note. No picker in the widget.
+
+## Entry creation
+
+Reuse the existing entry domain:
+
+- The `AddEntry` use case and `EntryRepository.add` already exist and handle the
+  database insert plus `sync_outbox` row in one transaction. Do not write raw SQL
+  from Kotlin.
+- Input validation (whole Taka, greater than zero) lives in one domain-level helper
+  or use case used by both the widget handler and the normal form, not duplicated in
+  the background handler or in Kotlin.
+- Kotlin never touches the database; it only manages the digit buffer and widget
+  rendering.
+
+## Flutter background isolate rules
+
+- Entry point is a top-level function annotated `@pragma('vm:entry-point')`.
+- Initialise bindings and plugins the same way the app does, with no widget tree and
+  no `BuildContext`. DI must be registrable headlessly (check `injection.dart` does
+  not require Flutter UI during setup; adjust registration helpers so the app and
+  the background isolate share the same registrations).
+- The handler calls domain use cases through DI. No bloc is required for the
+  one-shot save because there is no UI state stream; keep the handler thin and put
+  all logic in the use case. Bloc conventions still apply to any Flutter UI code.
+- No user-facing string literals in Dart blocs or UI. Native widget labels,
+  placeholders, confirmations and content descriptions live in Android
+  `res/values/strings.xml`. If any text comes from Dart, it comes from `AppStrings`.
+
+## Money
+
+- Whole Taka `int` everywhere in Dart and in storage.
+- The widget buffer holds raw digits and converts to `int` at save time; no money
+  formatting in Kotlin, no `double`.
 
 ## Feature layout (Dart)
 
-New feature under `lib/features/home_widget/`, mirrored in
+New area under `lib/features/home_widget/`, mirrored in
 `test/features/home_widget/`:
 
 ```text
 lib/features/home_widget/
   domain/
-    entities/            # summary entity with whole-Taka int totals
-    repositories/        # HomeWidgetRepository: saveSummary -> Either<Failure, Unit>
-    usecases/            # get summary for the current month
+    usecases/            # quick-add validation / add pending amount if not covered
+                         # by the existing AddEntry use case
   data/
-    datasources/         # platform data source: the only code touching home_widget
-                         # or MethodChannel; throws AppException subtypes
-    repositories/        # extends BaseRepository, maps exceptions to Failures
+    datasources/         # background interaction bridge (home_widget callback
+                         # registration + pending amount read/clear)
+    repositories/        # only if a repository abstraction adds value; otherwise
+                         # keep the bridge thin around use cases + platform channel
   presentation/
-    bloc/                # HomeWidgetCubit + HomeWidgetState
+    quick_add_handler.dart   # background callback entry point + thin orchestration
 ```
 
-There is no Flutter Page/View pair: the native widget layout is the view. The Page/View
-rule does not apply here.
+No Flutter Page/View/Cubit is needed: the widget is the view and each interaction is
+a one-shot background action, not a stream of UI state.
 
-## Bloc design
+## Dependency decision (still open)
 
-- Use a **Cubit**, not a Bloc: one operation, no UI stream, no event log needed.
-  Cubits are still tested with `blocTest()`.
-- `HomeWidgetState`: single class with a status enum (`idle`, `syncing`, `synced`,
-  `failure`) plus `copyWith`, `Equatable`.
-- `HomeWidgetCubit.sync()`:
-  1. emit syncing;
-  2. read the summary via the domain use case (returns whole-Taka `int`);
-  3. format with the shared currency formatter and `AppStrings` labels;
-  4. save the string map via `HomeWidgetRepository`;
-  5. emit synced, or `addError(failure)` then emit failure.
-- No UI string literals in the cubit; no `double` for money anywhere.
-- No bloc-to-bloc dependencies. The cubit must not listen to `EntryFormBloc` or
-  `DashboardBloc`; it must not hold a long-lived stream subscription that emits from a
-  callback.
+- **Option A:** add `home_widget`. Provides background interaction callbacks and
+  widget updates. Requires owner approval (AGENTS.md rule 7).
+- **Option B:** no new dependency: our own Kotlin broadcast receiver plus
+  `SharedPreferences` plus a `MethodChannel` / background Dart engine hook.
+  More native code and more failure modes around starting the Dart isolate.
 
-## Triggering sync
+The digit/backspace handling and the `+` receiver can start native-only either way;
+the difference is how the `+` broadcast triggers Dart and how the widget is refreshed.
 
-Recommended for the MVP:
+## Native Android pieces
 
-- Provide `HomeWidgetCubit` at app root in `lib/app/app.dart`.
-- Call `sync()` once on app start so the widget recovers after a force-stop.
-- After a successful write, the UI calls `context.read<HomeWidgetCubit>().sync()`.
-  For example a `BlocListener` on `EntryFormBloc` success in the entry form view
-  navigates and then triggers sync. That is UI-level coordination, not a bloc
-  dependency. Do the same on any future delete, import or restore screen.
+All under `android/app/src/main/`:
 
-Trade-off accepted for now: if the app is killed, the widget updates on next launch or
-next interaction, not instantly from a background write.
+1. `res/xml/quick_add_widget_info.xml` — provider metadata (size, resize mode,
+   preview).
+2. `res/layout/quick_add_widget.xml` — amount display, digit buttons, backspace,
+   `+`.
+3. `kotlin/.../QuickAddWidgetProvider.kt`:
+   - `onUpdate`: render from per-widget SharedPreferences state; attach broadcast
+     `PendingIntent`s with unique request codes / data URIs per widget and button;
+   - digit/backspace actions: update buffer and re-render;
+   - `+` action: set busy flag and forward to the Dart background handler;
+   - `onDeleted`: clear per-widget state.
+4. `AndroidManifest.xml`: receiver registered with `android:exported="true"` where
+   required, `ACTION_APPWIDGET_UPDATE` filter, provider `meta-data`.
+5. `res/values/strings.xml`: labels, placeholders, confirmations, accessibility text.
+6. PendingIntent flags set for the target Android version (`FLAG_IMMUTABLE` /
+   `FLAG_UPDATE_CURRENT` as appropriate).
 
-Later, if write paths multiply: add a change stream to `EntryRepository` and have an
-app-level listener call `sync()`. Keep the subscription out of the cubit.
-
-## Interactivity
-
-- MVP: tapping the widget deep-links into the app, e.g. a `PendingIntent` with a URI
-  handled by `go_router`. Simplest is to open the dashboard; opening the add-entry flow
-  needs a route for it (today the form is presented as a sheet from the dashboard).
-- Later: a "＋ Add entry" button. Two options:
-  - same deep link into the add-entry screen (safe, simple);
-  - a broadcast handled by the provider that invokes a Dart background callback
-    (`@pragma('vm:entry-point')`). That isolate must initialise its own dependencies
-    and plugins (`sqflite`, DI, etc.), so it is noticeably more work.
-
-## Money, dates and strings
-
-- The domain use case returns whole Taka as `int`; the cubit formats once with the
-  shared currency formatter before saving to the bridge. Kotlin never formats money.
-- Use `AppStrings` for every label that ends up on the widget, including the month
-  label if shown.
-- Store pre-formatted strings in the bridge, keyed by simple names, with a timestamp.
-
-## Tests
+## Testing
 
 A change is not done until `fvm flutter analyze` is clean and `fvm flutter test` passes.
 
-- `blocTest` for `HomeWidgetCubit.sync()` success and failure paths, with `mocktail`
-  mocks of the use case and `HomeWidgetRepository`; `build:` returns a fresh cubit per
-  test.
-- Unit test for the summary use case: month boundaries, empty month, whole-Taka totals.
-- Data source test against a fake platform channel (no device needed).
-- Manual/device check: add widget, verify display, resize, dark mode, tap opens app,
-  and widget updates after adding an entry.
+- Unit tests for validation and quick-add use case: normal amount, zero, over limit,
+  max digits.
+- Tests for the background handler with mocked bridge/repository where practical.
+- Kotlin unit tests for the digit buffer logic if we extract it into a plain class
+  (append, backspace, cap, reset); otherwise manual device checks.
+- `RemoteViews` rendering and background-isolate startup cannot be verified by
+  `flutter test`; manual on-device checklist is required:
+  add widget, type amount, backspace, save, verify entry appears in the app and in
+  the database, save again, zero/empty `+`, invalid/too-long amount, multiple widget
+  instances, remove widget, reboot phone, dark/light launcher, tap while app is open
+  and while app is closed, verify the app never opens from any widget tap.
 
 ## Docs to update when implemented
 
-- `docs/features/home-screen-widget.md` — user-facing walkthrough (what the user sees,
-  files involved, data flow, edge cases, tests).
-- `docs/architecture.md` — if the feature changes the overall architecture.
+- `docs/features/quick-add-widget.md` — plain-language walkthrough: what the user
+  sees, files involved, gesture-to-database flow, edge cases, device test checklist.
+- `docs/architecture.md` — if the headless DI/background isolate setup changes the
+  architecture notes.
 - `README.md` — only if the schema or CSV contract changes (it should not).
 
 ## Implementation order
 
-1. Ask owner: approve `home_widget` or use `MethodChannel`.
-2. Add domain entity, repository contract and use case + tests.
-3. Add data source and repository implementation + tests; register in
-   `lib/core/di/injection.dart`.
-4. Add `AppStrings` entries for widget labels.
-5. Add `HomeWidgetCubit` and state + `blocTest`s.
-6. Native: provider XML, layout, `AppWidgetProvider`, manifest receiver, strings.
-7. Wire the cubit into `app.dart` and the write-success path.
-8. Add deep link for widget tap.
-9. Run format, analyze, tests; write the feature walkthrough doc.
+1. Owner approves `home_widget` or chooses the dependency-free route.
+2. Domain validation and quick-add logic + unit tests.
+3. Audit DI and database setup for headless use in a background isolate.
+4. Background Dart entry point + bridge/data source + tests.
+5. Native provider, layout, metadata, manifest, strings, digit-buffer logic.
+6. Wire `+` broadcast to the Dart handler and widget redraw in both success and
+   failure paths.
+7. Run format, analyze, tests; manual device checklist; write the feature doc.

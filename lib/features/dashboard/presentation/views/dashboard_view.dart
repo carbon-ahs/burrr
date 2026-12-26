@@ -62,7 +62,7 @@ class DashboardView extends StatelessWidget {
                 _WeeklyIncomeCard(dailyIncome: state.dailyIncome),
                 const SizedBox(height: AppDimensions.spacingXXL),
                 _RecentPaymentsHeader(
-                  onSeeAll: () => context.push(AppRoutes.entries),
+                  onSeeAll: () => context.go(AppRoutes.entries),
                 ),
                 const SizedBox(height: AppDimensions.spacingSM),
                 if (state.recentEntries.isEmpty)

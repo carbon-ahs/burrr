@@ -32,6 +32,17 @@ abstract final class AppStrings {
   static const String retry = 'Retry';
   static const String allPaymentsTitle = 'All payments';
 
+  // Bottom navigation
+  static const String navEntries = 'Entries';
+  static const String navSettings = 'Settings';
+
+  // Settings
+  static const String settingsTitle = 'Settings';
+  static const String appearanceSection = 'Appearance';
+  static const String darkModeLabel = 'Dark mode';
+  static const String darkModeSubtitle =
+      'Switch between light and dark colours';
+
   // Errors
   static const String databaseFailure =
       'Could not save data. Please try again.';

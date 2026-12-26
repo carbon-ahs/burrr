@@ -10,8 +10,15 @@ import 'package:burrr/features/entries/domain/repositories/entry_repository.dart
 import 'package:burrr/features/entries/domain/usecases/add_entry.dart';
 import 'package:burrr/features/entries/domain/usecases/get_all_entries.dart';
 import 'package:burrr/features/entries/domain/usecases/get_recent_entries.dart';
+import 'package:burrr/features/settings/data/datasources/theme_local_data_source.dart';
+import 'package:burrr/features/settings/data/repositories/theme_repository_impl.dart';
+import 'package:burrr/features/settings/domain/repositories/theme_repository.dart';
+import 'package:burrr/features/settings/domain/usecases/get_theme_preference.dart';
+import 'package:burrr/features/settings/domain/usecases/set_theme_preference.dart';
+import 'package:burrr/features/settings/presentation/bloc/theme_cubit.dart';
 import 'package:get_it/get_it.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 
 final GetIt getIt = GetIt.instance;
@@ -25,6 +32,9 @@ Future<void> configureDependencies() async {
   }
 
   final databasesDirectory = await sqflite.getDatabasesPath();
+  final preferences = await SharedPreferences.getInstance();
+
+  getIt.registerSingleton<SharedPreferences>(preferences);
 
   getIt.registerLazySingleton<AppDatabase>(
     () => AppDatabase(
@@ -59,5 +69,28 @@ Future<void> configureDependencies() async {
 
   getIt.registerLazySingleton<GetLastSevenDaysIncome>(
     () => GetLastSevenDaysIncome(getIt<EntryRepository>()),
+  );
+
+  getIt.registerLazySingleton<ThemeLocalDataSource>(
+    () => ThemeLocalDataSource(getIt<SharedPreferences>()),
+  );
+
+  getIt.registerLazySingleton<ThemeRepository>(
+    () => ThemeRepositoryImpl(getIt<ThemeLocalDataSource>()),
+  );
+
+  getIt.registerLazySingleton<GetThemePreference>(
+    () => GetThemePreference(getIt<ThemeRepository>()),
+  );
+
+  getIt.registerLazySingleton<SetThemePreference>(
+    () => SetThemePreference(getIt<ThemeRepository>()),
+  );
+
+  getIt.registerFactory<ThemeCubit>(
+    () => ThemeCubit(
+      getThemePreference: getIt<GetThemePreference>(),
+      setThemePreference: getIt<SetThemePreference>(),
+    ),
   );
 }

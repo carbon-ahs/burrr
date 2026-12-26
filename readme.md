@@ -25,7 +25,7 @@ taps, then see how much came in by day, week, month, or a custom range.
 - **Entries:** add, edit, and delete (soft delete so future sync can carry deletions).
 - **Backup:** CSV export and CSV import with versioning, validation, preview, and transactional
   commit.
-- **Settings:** Light / Dark / System theme toggle persisted in `SharedPreferences`, plus data
+- **Settings:** Light / Dark theme switch persisted in `SharedPreferences`, plus future data
   export/import entry points.
 - **Out of scope for now:** accounts, billing/invoices, networking, analytics, localization.
 
@@ -69,8 +69,11 @@ Feature-first clean architecture. Dependencies point inward: `presentation → d
 lib/
   main.dart                      # entry point: DI setup, runApp
   app/
-    app.dart                     # MaterialApp, theme, router
-    router/app_router.dart       # go_router routes
+    app.dart                     # MaterialApp, theme, router, app-wide ThemeCubit
+    router/
+      app_router.dart            # go_router routes (bottom-nav shell)
+      app_routes.dart            # route path constants
+    shell/app_shell_page.dart    # bottom navigation bar shell
     theme/app_theme.dart         # light and dark ThemeData
     widgets/app_logo.dart        # theme-tinted Burrr logo widget
   core/
