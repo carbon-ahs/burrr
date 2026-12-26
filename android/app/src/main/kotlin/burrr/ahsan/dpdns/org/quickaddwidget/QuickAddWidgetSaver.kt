@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
@@ -22,7 +21,6 @@ private const val METHOD_COMPLETE_SAVE = "completeSave"
  * any Activity.
  */
 internal object QuickAddWidgetSaver {
-    private val mainHandler = Handler(Looper.getMainLooper())
     private val operations = mutableMapOf<Int, SaveOperation>()
 
     fun save(
@@ -35,12 +33,7 @@ internal object QuickAddWidgetSaver {
         val now = System.currentTimeMillis()
         val state = store.read(widgetId)
 
-        if (operations.containsKey(widgetId) || state.isBusy(now)) {
-            pendingResult.finish()
-            return
-        }
-        val amount = state.amount
-        if (amount == null) {
+        if (state.pendingAmount <= 0 || operations.containsKey(widgetId) || state.isBusy(now)) {
             pendingResult.finish()
             return
         }
@@ -55,7 +48,7 @@ internal object QuickAddWidgetSaver {
         val operation = SaveOperation(
             context = appContext,
             widgetId = widgetId,
-            amount = amount,
+            amount = state.pendingAmount,
             store = store,
             pendingResult = pendingResult,
         ) { finishedWidgetId -> operations.remove(finishedWidgetId) }
@@ -83,14 +76,12 @@ private class SaveOperation(
     private val timeout = Runnable { finish(success = false) }
 
     fun start() {
-        Log.d(TAG, "Starting save for widget $widgetId amount=$amount")
         try {
             val flutterEngine = FlutterEngine(context)
             engine = flutterEngine
             GeneratedPluginRegistrant.registerWith(flutterEngine)
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL_NAME)
                 .setMethodCallHandler { call, result ->
-                    Log.d(TAG, "Bridge call ${call.method} for widget $widgetId")
                     when (call.method) {
                         METHOD_GET_PENDING_REQUEST -> result.success(
                             mapOf("widgetId" to widgetId, "amount" to amount),
@@ -113,7 +104,6 @@ private class SaveOperation(
                 ),
             )
         } catch (error: RuntimeException) {
-            Log.e(TAG, "Failed to run the quick-add save handler", error)
             finish(success = false)
         }
     }
@@ -137,10 +127,12 @@ private class SaveOperation(
         completed = true
         handler.removeCallbacks(timeout)
         onFinished(widgetId)
-        Log.d(TAG, "Finished save for widget $widgetId success=$success")
 
         val state = if (success) {
-            QuickAddWidgetState(status = QuickAddWidgetStatus.SAVED)
+            QuickAddWidgetState(
+                status = QuickAddWidgetStatus.SAVED,
+                lastSavedAmount = amount,
+            )
         } else {
             store.read(widgetId).copy(
                 status = QuickAddWidgetStatus.ERROR,
@@ -153,9 +145,5 @@ private class SaveOperation(
         engine = null
         QuickAddWidgetProvider.updateWidget(context, widgetId, state)
         pendingResult.finish()
-    }
-
-    private companion object {
-        const val TAG = "QuickAddWidgetSaver"
     }
 }

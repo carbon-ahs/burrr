@@ -8,54 +8,47 @@ import android.os.Build
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import burrr.ahsan.dpdns.org.R
+import java.text.NumberFormat
 
 /** Builds the RemoteViews for one quick-add widget instance. */
 internal object QuickAddWidgetRenderer {
-    const val ACTION_DIGIT = "burrr.ahsan.dpdns.org.action.QUICK_ADD_DIGIT"
-    const val ACTION_DOUBLE_ZERO = "burrr.ahsan.dpdns.org.action.QUICK_ADD_DOUBLE_ZERO"
-    const val ACTION_BACKSPACE = "burrr.ahsan.dpdns.org.action.QUICK_ADD_BACKSPACE"
+    const val ACTION_ADD_AMOUNT = "burrr.ahsan.dpdns.org.action.QUICK_ADD_CHIP"
+    const val ACTION_CLEAR = "burrr.ahsan.dpdns.org.action.QUICK_ADD_CLEAR"
     const val ACTION_SAVE = "burrr.ahsan.dpdns.org.action.QUICK_ADD_SAVE"
     const val EXTRA_WIDGET_ID = "widget_id"
-    const val EXTRA_DIGIT = "digit"
+    const val EXTRA_AMOUNT = "amount"
 
     private const val REQUEST_CODE_STRIDE = 32
-    private const val REQUEST_DOUBLE_ZERO = 10
-    private const val REQUEST_BACKSPACE = 11
-    private const val REQUEST_SAVE = 12
+    private const val REQUEST_CLEAR = 5
+    private const val REQUEST_SAVE = 6
 
-    private val digitViewIds = intArrayOf(
-        R.id.quick_add_digit_0,
-        R.id.quick_add_digit_1,
-        R.id.quick_add_digit_2,
-        R.id.quick_add_digit_3,
-        R.id.quick_add_digit_4,
-        R.id.quick_add_digit_5,
-        R.id.quick_add_digit_6,
-        R.id.quick_add_digit_7,
-        R.id.quick_add_digit_8,
-        R.id.quick_add_digit_9,
+    /** Quick-add amounts, matching the chips in the app's New entry sheet. */
+    private val chipViews = listOf(
+        R.id.quick_add_amount_1000 to 1000,
+        R.id.quick_add_amount_500 to 500,
+        R.id.quick_add_amount_200 to 200,
+        R.id.quick_add_amount_100 to 100,
+        R.id.quick_add_amount_50 to 50,
     )
 
     fun render(context: Context, widgetId: Int, state: QuickAddWidgetState): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.quick_add_widget)
+        val formattedAmount = NumberFormat.getIntegerInstance().format(state.pendingAmount)
+        views.setTextViewText(
+            R.id.quick_add_amount,
+            context.getString(R.string.quick_add_widget_amount_format, formattedAmount),
+        )
+        applyStatus(context, views, state)
 
-        val placeholder = context.getString(R.string.quick_add_widget_amount_placeholder)
-        views.setTextViewText(R.id.quick_add_amount, state.digits.ifEmpty { placeholder })
-        applyStatus(context, views, state.status)
-
-        digitViewIds.forEachIndexed { digit, viewId ->
+        chipViews.forEachIndexed { index, (viewId, amount) ->
             views.setOnClickPendingIntent(
                 viewId,
-                actionIntent(context, widgetId, ACTION_DIGIT, requestCode = digit, digit = digit),
+                actionIntent(context, widgetId, ACTION_ADD_AMOUNT, index, amount),
             )
         }
         views.setOnClickPendingIntent(
-            R.id.quick_add_double_zero,
-            actionIntent(context, widgetId, ACTION_DOUBLE_ZERO, REQUEST_DOUBLE_ZERO),
-        )
-        views.setOnClickPendingIntent(
-            R.id.quick_add_backspace,
-            actionIntent(context, widgetId, ACTION_BACKSPACE, REQUEST_BACKSPACE),
+            R.id.quick_add_clear,
+            actionIntent(context, widgetId, ACTION_CLEAR, REQUEST_CLEAR),
         )
         views.setOnClickPendingIntent(
             R.id.quick_add_save,
@@ -67,10 +60,11 @@ internal object QuickAddWidgetRenderer {
     private fun applyStatus(
         context: Context,
         views: RemoteViews,
-        status: QuickAddWidgetStatus,
+        state: QuickAddWidgetState,
     ) {
-        when (status) {
+        when (state.status) {
             QuickAddWidgetStatus.NONE -> views.setTextViewText(R.id.quick_add_status, "")
+
             QuickAddWidgetStatus.SAVING -> {
                 views.setTextViewText(
                     R.id.quick_add_status,
@@ -83,10 +77,13 @@ internal object QuickAddWidgetRenderer {
             }
 
             QuickAddWidgetStatus.SAVED -> {
-                views.setTextViewText(
-                    R.id.quick_add_status,
-                    context.getString(R.string.quick_add_widget_saved),
-                )
+                val text = if (state.lastSavedAmount > 0) {
+                    val formatted = NumberFormat.getIntegerInstance().format(state.lastSavedAmount)
+                    context.getString(R.string.quick_add_widget_saved_amount, formatted)
+                } else {
+                    context.getString(R.string.quick_add_widget_saved)
+                }
+                views.setTextViewText(R.id.quick_add_status, text)
                 views.setTextColor(
                     R.id.quick_add_status,
                     ContextCompat.getColor(context, R.color.widget_saved),
@@ -111,14 +108,14 @@ internal object QuickAddWidgetRenderer {
         widgetId: Int,
         action: String,
         requestCode: Int,
-        digit: Int? = null,
+        amount: Int? = null,
     ): PendingIntent {
         val intent = Intent(context, QuickAddWidgetProvider::class.java).apply {
             this.action = action
             data = Uri.parse("burrr://quick-add-widget/$widgetId/$requestCode")
             putExtra(EXTRA_WIDGET_ID, widgetId)
-            if (digit != null) {
-                putExtra(EXTRA_DIGIT, digit)
+            if (amount != null) {
+                putExtra(EXTRA_AMOUNT, amount)
             }
         }
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {

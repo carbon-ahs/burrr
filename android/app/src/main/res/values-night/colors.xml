@@ -2,14 +2,14 @@
 <resources>
     <!-- Quick-add home screen widget (dark) -->
     <color name="widget_background">#14201E</color>
-    <color name="widget_field_background">#21332F</color>
-    <color name="widget_key_background">#1C2C29</color>
-    <color name="widget_primary">#4DB6AC</color>
+    <color name="widget_field_background">#1B2D29</color>
+    <color name="widget_chip_background">#233A35</color>
+    <color name="widget_primary">#7ED9C4</color>
     <color name="widget_on_primary">#003731</color>
     <color name="widget_text">#E1ECE8</color>
     <color name="widget_muted">#9AB0AA</color>
     <color name="widget_saved">#7ED9C4</color>
     <color name="widget_error">#FFB4AB</color>
-    <color name="widget_key_ripple">#334DB6AC</color>
-    <color name="widget_add_ripple">#40003731</color>
+    <color name="widget_chip_ripple">#4D7ED9C4</color>
+    <color name="widget_save_ripple">#40003731</color>
 </resources>

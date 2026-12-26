@@ -9,9 +9,9 @@ import android.os.Bundle
 /**
  * Home screen quick-add widget.
  *
- * Digit and backspace taps are handled here natively and redraw the widget
- * immediately. The `+` button starts a headless Flutter engine that saves the
- * entry through the app's regular use case and database; the app UI never opens.
+ * Amount chips and Clear update the widget natively. The `+` button starts a
+ * headless Flutter engine that saves the displayed amount through the app's
+ * regular use case and database; the app UI never opens.
  */
 class QuickAddWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(
@@ -68,24 +68,19 @@ class QuickAddWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            QuickAddWidgetRenderer.ACTION_DIGIT -> handleDigit(context, intent)
-            QuickAddWidgetRenderer.ACTION_DOUBLE_ZERO ->
-                updateFromTap(context, intent) { it.appendDoubleZero() }
-
-            QuickAddWidgetRenderer.ACTION_BACKSPACE ->
-                updateFromTap(context, intent) { it.removeLastDigit() }
-
+            QuickAddWidgetRenderer.ACTION_ADD_AMOUNT -> handleAddAmount(context, intent)
+            QuickAddWidgetRenderer.ACTION_CLEAR -> updateFromTap(context, intent) { it.cleared() }
             QuickAddWidgetRenderer.ACTION_SAVE -> handleSave(context, intent)
             else -> super.onReceive(context, intent)
         }
     }
 
-    private fun handleDigit(context: Context, intent: Intent) {
-        val digit = intent.getIntExtra(QuickAddWidgetRenderer.EXTRA_DIGIT, -1)
-        if (digit !in 0..9) {
+    private fun handleAddAmount(context: Context, intent: Intent) {
+        val amount = intent.getIntExtra(QuickAddWidgetRenderer.EXTRA_AMOUNT, 0)
+        if (amount <= 0) {
             return
         }
-        updateFromTap(context, intent) { it.appendDigit(digit) }
+        updateFromTap(context, intent) { it.withAddedAmount(amount) }
     }
 
     private fun updateFromTap(

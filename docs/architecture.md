@@ -498,13 +498,14 @@ formatting applied.
 ## 12. Future evolution
 
 - **Android home-screen quick-add widget (implemented, Android only):** the native widget
-  collects digits in Kotlin (`QuickAddWidgetProvider` + `RemoteViews` layouts) and, on `+`,
-  starts a headless Flutter engine without opening an Activity. The Dart entry point
-  (`quickAddWidgetMain` in `lib/main.dart`) calls the `AddEntry` use case through the regular
-  repository and database, so the entry and its outbox row are written transactionally. The
-  feature lives in `lib/features/home_widget/` and is described in
-  `docs/features/quick-add-widget.md`. It uses a small custom `MethodChannel`
-  (`burrr/quick_add_widget`) rather than a third-party package.
+  accumulates quick-amount chips (`+1000`, `+500`, `+200`, `+100`, `+50`, plus `Clear`) in
+  Kotlin (`QuickAddWidgetProvider` + `RemoteViews` layouts) and, on `+`, starts a headless
+  Flutter engine without opening an Activity. The Dart entry point (`quickAddWidgetMain` in
+  `lib/main.dart`) calls the `AddEntry` use case through the regular repository and
+  database, so the entry and its outbox row are written transactionally. The feature lives
+  in `lib/features/home_widget/` and is described in `docs/features/quick-add-widget.md`.
+  It uses a small custom `MethodChannel` (`burrr/quick_add_widget`) rather than a
+  third-party package.
 - **Sync/backup:** add the outbox processor, Dio client, interceptors, and generic API handler
   as described in section 7. The outbox schema may gain columns through a new migration.
 - **iOS:** the feature architecture is platform-agnostic; only plugin setup and any

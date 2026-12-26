@@ -17,19 +17,16 @@ internal enum class QuickAddWidgetStatus(val storageValue: String) {
 /**
  * State of one quick-add widget instance.
  *
- * [digits] is the raw whole-Taka amount buffer typed by the user. It mirrors the
- * in-app keypad rules: at most nine digits, which matches InputLimits.maxAmount
- * (999,999,999) in Dart.
+ * @property pendingAmount whole Taka accumulated from chip taps and shown in
+ *   the amount field before the user saves it with `+`.
+ * @property lastSavedAmount whole Taka of the most recent successful save.
  */
 internal data class QuickAddWidgetState(
-    val digits: String = "",
+    val pendingAmount: Int = 0,
     val status: QuickAddWidgetStatus = QuickAddWidgetStatus.NONE,
     val busyAtMillis: Long = 0L,
+    val lastSavedAmount: Int = 0,
 ) {
-    /** Positive amount in whole Taka, or null when the field is empty or zero. */
-    val amount: Int?
-        get() = digits.toIntOrNull()?.takeIf { it > 0 }
-
     fun isBusy(nowMillis: Long): Boolean {
         if (busyAtMillis <= 0L) {
             return false
@@ -38,39 +35,26 @@ internal data class QuickAddWidgetState(
         return elapsed in 0 until BUSY_TIMEOUT_MS
     }
 
-    fun appendDigit(digit: Int): QuickAddWidgetState {
-        val cleared = copy(status = QuickAddWidgetStatus.NONE)
-        if (digits.length >= MAX_DIGITS) {
-            return cleared
+    fun withAddedAmount(amount: Int): QuickAddWidgetState {
+        if (amount <= 0 || pendingAmount > MAX_AMOUNT - amount) {
+            return copy(status = QuickAddWidgetStatus.NONE)
         }
-        if (digits.isEmpty() && digit == 0) {
-            return cleared
-        }
-        return cleared.copy(digits = digits + digit)
-    }
-
-    fun appendDoubleZero(): QuickAddWidgetState {
-        val cleared = copy(status = QuickAddWidgetStatus.NONE)
-        if (digits.isEmpty()) {
-            return cleared
-        }
-        val remaining = MAX_DIGITS - digits.length
-        if (remaining <= 0) {
-            return cleared
-        }
-        val suffix = if (remaining >= 2) "00" else "0"
-        return cleared.copy(digits = digits + suffix)
-    }
-
-    fun removeLastDigit(): QuickAddWidgetState {
         return copy(
-            digits = digits.dropLast(1),
+            pendingAmount = pendingAmount + amount,
+            status = QuickAddWidgetStatus.NONE,
+        )
+    }
+
+    fun cleared(): QuickAddWidgetState {
+        return copy(
+            pendingAmount = 0,
             status = QuickAddWidgetStatus.NONE,
         )
     }
 
     companion object {
-        const val MAX_DIGITS = 9
+        /** Matches InputLimits.maxAmount in Dart. */
+        const val MAX_AMOUNT = 999_999_999
 
         /** Longer than the save timeout so a live save is never treated as stale. */
         const val BUSY_TIMEOUT_MS = 15_000L
