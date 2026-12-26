@@ -54,6 +54,7 @@ taps, then see how much came in by day, week, month, or a custom range.
 - **Local database:** `sqflite` + `path`.
 - **Preferences:** `shared_preferences`.
 - **Charts:** `syncfusion_flutter_charts`.
+- **SVG rendering:** `flutter_svg` (used by the rotating loading logo).
 - **Formatting:** `intl`.
 - **CSV transfer:** `csv`, `file_picker`, `share_plus`, `path_provider`.
 - **IDs:** `uuid`.
@@ -76,8 +77,10 @@ lib/
     shell/app_shell_page.dart    # bottom navigation bar shell
     theme/app_theme.dart         # light and dark ThemeData
     widgets/app_logo.dart        # theme-tinted Burrr logo widget
+    widgets/rotating_logo.dart   # spinning SVG logo used for loading states
   core/
-    constants/app_assets.dart    # bundled asset paths (app logo)
+    constants/app_animation.dart # shared animation durations
+    constants/app_assets.dart    # bundled asset paths (PNG and SVG logo)
     constants/app_strings.dart   # every user-facing string
     database/
       app_database.dart          # open/create/close, schema version

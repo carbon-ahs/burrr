@@ -9,9 +9,12 @@ launcher icon is built from the source artwork.
    icon. It sits on a white background with the mark centered inside the icon safe area.
 2. The same mark appears at the start of the **Dashboard** app bar, tinted to match the
    current theme so it stays readable in both light and dark themes.
-3. The original vector artwork stays at `assets/images/svgs/dental-bur.svg`. The app does
-   not load the SVG at runtime (that would need an extra dependency); instead it uses PNG
-   files generated from the SVG.
+3. For loading states, the `RotatingLogo` widget shows the dental mark from
+   `assets/images/svgs/dental-bur.svg` spinning clockwise in a continuous loop. It is a
+   reusable widget, not yet placed on a screen, so any loading view can drop it in.
+4. The original vector artwork stays at `assets/images/svgs/dental-bur.svg`. The static
+   `AppLogo` widget still uses the PNG generated from it, while `RotatingLogo` loads the
+   SVG at runtime through `flutter_svg`.
 
 ## Files involved
 
@@ -19,11 +22,13 @@ launcher icon is built from the source artwork.
 | --- | --- |
 | `assets/images/svgs/dental-bur.svg` | Source logo artwork (dental mirror and probe). |
 | `assets/images/app_logo.png` | Transparent 512×512 logo used by the in-app `AppLogo` widget. Tinted at runtime. |
-| `lib/core/constants/app_assets.dart` | Holds the bundled asset path (`AppAssets.appLogo`). |
+| `lib/core/constants/app_assets.dart` | Holds the bundled asset paths (`AppAssets.appLogo` for the PNG and `AppAssets.appLogoSvg` for the SVG). |
 | `lib/app/widgets/app_logo.dart` | Reusable widget that renders the logo with `Image.asset`, applies the theme's `onSurface` color, and exposes the app name as its semantic label. |
-| `lib/core/constants/app_icon_size.dart` | Holds the default in-app logo size (`AppIconSize.appLogo`). |
+| `lib/app/widgets/rotating_logo.dart` | Loading animation widget. Renders the SVG logo with `flutter_svg`, tints it to the theme (or a custom color), and spins it clockwise forever until disposed. |
+| `lib/core/constants/app_animation.dart` | Holds the spin duration (`AppAnimation.logoSpinDuration`, 1200 ms per full turn). |
+| `lib/core/constants/app_icon_size.dart` | Holds the default in-app logo size (`AppIconSize.appLogo`) and the larger loading-logo default (`AppIconSize.loadingLogo`, 48). |
 | `lib/features/dashboard/presentation/views/dashboard_view.dart` | Shows `AppLogo` as the leading widget in the dashboard `AppBar`. |
-| `pubspec.yaml` | Registers `assets/images/app_logo.png` under `flutter.assets`. |
+| `pubspec.yaml` | Registers `assets/images/app_logo.png` and `assets/images/svgs/dental-bur.svg` under `flutter.assets`, and depends on `flutter_svg`. |
 
 ### Android launcher resources
 
@@ -43,21 +48,33 @@ so no manifest change is needed.
 ```text
 assets/images/svgs/dental-bur.svg (source vector)
   ├─ rendered offline to PNGs → Android mipmap resources → home-screen / launcher icon
-  └─ rendered offline to PNG  → assets/images/app_logo.png
-                                   → AppLogo widget
-                                   → Dashboard AppBar leading position
+  ├─ rendered offline to PNG  → assets/images/app_logo.png
+  │                              → AppLogo widget
+  │                              → Dashboard AppBar leading position
+  └─ bundled directly at runtime → RotatingLogo widget (flutter_svg)
+                                    → spins via RotationTransition for loading states
 ```
 
-At runtime there is no parsing or conversion: `AppLogo` simply loads the bundled PNG and
-uses `ColorFiltered`-style tinting via `Image`'s `color` (set to the theme's `onSurface`
-color). The PNG's alpha channel carries the shape, so the mark picks up the correct theme
-color automatically.
+For the static logo, `AppLogo` loads the bundled PNG and tints it with the theme's
+`onSurface` color via `Image`'s `color` (the PNG's alpha channel carries the shape). For the
+loading logo, `RotatingLogo` loads the SVG with `SvgPicture.asset`, tints it with a
+`ColorFilter` in `BlendMode.srcIn`, and drives a `RotationTransition` from a repeating
+`AnimationController`. Its `size`, `duration`, and `color` are optional parameters; by
+default it is 48×48, takes 1200 ms per full turn, and uses the theme's `onSurface` color.
+
+Usage in any loading view:
+
+```dart
+const Center(child: RotatingLogo())
+```
 
 ## Edge cases handled
 
 | Situation | Behavior |
 | --- | --- |
-| Dark theme | In-app logo is tinted with `ColorScheme.onSurface`, so it stays visible on dark surfaces. |
+| Dark theme | Both logo widgets are tinted with `ColorScheme.onSurface`, so they stay visible on dark surfaces. |
+| Custom loading color | Pass `color` to `RotatingLogo` to override the theme tint. |
+| Removing the loading logo | `RotatingLogo` disposes its `AnimationController` in `dispose()`, so the ticker stops when the widget leaves the tree; changing `duration` updates the spin speed. |
 | Android 8+ launcher masks | Adaptive icon foreground keeps the mark within the 66 dp safe-zone circle on a 108 dp canvas. |
 | Android 13+ themed icons | The v33 adaptive icon provides the foreground as its monochrome layer. |
 | Older Android versions | Legacy mipmap PNGs provide a white rounded-square icon at all densities. |
@@ -69,6 +86,7 @@ color automatically.
 | Test file | What it proves |
 | --- | --- |
 | `test/app/widgets/app_logo_test.dart` | `AppLogo` renders the bundled asset path, default size, and semantic label. |
+| `test/app/widgets/rotating_logo_test.dart` | `RotatingLogo` renders the bundled SVG at the default size and theme color, rotates clockwise over time, and honors custom size, color, and duration. |
 | `test/features/dashboard/presentation/views/dashboard_view_test.dart` | The dashboard app bar includes `AppLogo`. |
 
 Run the checks with:
