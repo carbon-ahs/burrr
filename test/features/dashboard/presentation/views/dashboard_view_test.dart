@@ -1,5 +1,6 @@
 import 'package:bloc_test/bloc_test.dart';
 import 'package:burrr/app/router/app_routes.dart';
+import 'package:burrr/app/widgets/app_logo.dart';
 import 'package:burrr/core/constants/app_strings.dart';
 import 'package:burrr/core/error/failures.dart';
 import 'package:burrr/core/utils/money_formatter.dart';
@@ -96,6 +97,7 @@ void main() {
       );
 
       expect(find.text(AppStrings.dashboardTitle), findsOneWidget);
+      expect(find.byType(AppLogo), findsOneWidget);
       expect(find.text(AppStrings.lastSevenDaysIncome), findsOneWidget);
       expect(find.byType(WeeklyIncomeChart), findsOneWidget);
       expect(find.byType(SfCartesianChart), findsOneWidget);

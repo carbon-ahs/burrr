@@ -1,4 +1,5 @@
 import 'package:burrr/app/router/app_routes.dart';
+import 'package:burrr/app/widgets/app_logo.dart';
 import 'package:burrr/core/constants/app_dimensions.dart';
 import 'package:burrr/core/constants/app_strings.dart';
 import 'package:burrr/core/utils/failure_messages.dart';
@@ -20,7 +21,13 @@ class DashboardView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text(AppStrings.dashboardTitle)),
+      appBar: AppBar(
+        leading: const Padding(
+          padding: EdgeInsets.all(AppDimensions.spacingMD),
+          child: AppLogo(),
+        ),
+        title: const Text(AppStrings.dashboardTitle),
+      ),
       body: BlocBuilder<DashboardBloc, DashboardState>(
         builder: (context, state) {
           final bloc = context.read<DashboardBloc>();

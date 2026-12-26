@@ -72,7 +72,9 @@ lib/
     app.dart                     # MaterialApp, theme, router
     router/app_router.dart       # go_router routes
     theme/app_theme.dart         # light and dark ThemeData
+    widgets/app_logo.dart        # theme-tinted Burrr logo widget
   core/
+    constants/app_assets.dart    # bundled asset paths (app logo)
     constants/app_strings.dart   # every user-facing string
     database/
       app_database.dart          # open/create/close, schema version

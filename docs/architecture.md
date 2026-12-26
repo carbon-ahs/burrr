@@ -80,7 +80,9 @@ lib/
     app.dart                        # MaterialApp, theme, router
     router/app_router.dart          # go_router route table
     theme/app_theme.dart            # light/dark ThemeData built from one seed
+    widgets/app_logo.dart           # Burrr logo widget used in app bars
   core/
+    constants/app_assets.dart       # bundled asset paths (logo)
     constants/app_strings.dart      # every user-facing string
     database/
       app_database.dart             # connection owner, version check, backup/restore
@@ -383,7 +385,7 @@ unit-tested without widgets.
 
 ### Dashboard (implemented MVP)
 
-- App bar titled "Dashboard" and the add-entry FAB.
+- App bar with the Burrr logo, titled "Dashboard", and the add-entry FAB.
 - **Last 7 days income** card with a Syncfusion line chart of local-day totals ending today;
   empty days are zero, the axis uses compact Taka labels, and tapping a point shows a tooltip.
 - **Recent payments** list of the 3 newest active entries (amount, note, payment mode, time)
@@ -398,6 +400,14 @@ unit-tested without widgets.
 - Light and dark `ThemeData` generated from a single seed color; Material 3.
 - `ThemeMode` (light/dark/system) persisted through `SharedPreferences` by `ThemeCubit`, used
   above the router in `MaterialApp.router`.
+
+### Branding
+
+- The dental mirror and probe mark in `assets/images/svgs/dental-bur.svg` is the app logo.
+- Android launcher icons are generated from it as legacy mipmaps plus adaptive (v26) and
+  monochrome (v33) icon layers.
+- In-app, `AppLogo` renders the bundled PNG tinted to `ColorScheme.onSurface`; the dashboard
+  app bar uses it. See `docs/features/app-branding.md`.
 
 ### Settings
 
