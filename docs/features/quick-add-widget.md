@@ -56,14 +56,15 @@ the amount is built from quick-add chips instead of free typing.
 
 | File | Role |
 | --- | --- |
-| `android/app/src/main/res/layout/quick_add_widget.xml` | `RemoteViews` layout: header, amount field, `+` button, and the two chip rows (`+1000/+500/+200`, `+100/+50/Clear`). Weighted rows make it resize cleanly. |
-| `android/app/src/main/res/xml/quick_add_widget_info.xml` | Provider metadata (size, resize mode; preview layout on Android 12+ via `xml-v31`). |
+| `android/app/src/main/res/layout/quick_add_widget.xml` | Wide (3-column) `RemoteViews` layout: header, amount field, `+` button, and the two chip rows (`+1000/+500/+200`, `+100/+50/Clear`). Weighted rows make it resize vertically. |
+| `android/app/src/main/res/layout/quick_add_widget_compact.xml` | Narrow (2-column) layout used when the widget is resized under 220dp wide; same view IDs, five stacked rows (`+1000/+500`, `+200/+100`, `+50/Clear`). |
+| `android/app/src/main/res/xml/quick_add_widget_info.xml` | Provider metadata (resizable down to 2 columns / 170dp tall; preview layout on Android 12+ via `xml-v31`). |
 | `android/app/src/main/res/drawable/widget_*.xml` | Rounded card, amount field, chips, and `+` button backgrounds and ripples. |
 | `android/app/src/main/res/values/colors.xml`, `values-night/colors.xml` | Light and dark widget colours. |
 | `android/app/src/main/res/values/strings.xml` | Every label, amount chip, description, and status shown by the widget. |
 | `kotlin/.../quickaddwidget/QuickAddWidgetState.kt` | Pending amount (capped at `999,999,999`), status enum, add/clear rules, and busy timeout. |
 | `kotlin/.../quickaddwidget/QuickAddWidgetStore.kt` | Per-widget state in `SharedPreferences` (`pending_amount_<id>`, `status_<id>`, `busy_at_<id>`, `last_amount_<id>`). |
-| `kotlin/.../quickaddwidget/QuickAddWidgetRenderer.kt` | Builds `RemoteViews`, formats the amount with `৳` and grouping, and attaches broadcast `PendingIntent`s for the chips, Clear, and `+`. |
+| `kotlin/.../quickaddwidget/QuickAddWidgetRenderer.kt` | Builds `RemoteViews`, chooses the 3-column or 2-column compact layout from the widget's width, formats the amount with `৳` and grouping, and attaches broadcast `PendingIntent`s for the chips, Clear, and `+`. |
 | `kotlin/.../quickaddwidget/QuickAddWidgetSaver.kt` | Starts a short-lived headless `FlutterEngine` for a `+` tap and finishes the save. |
 | `kotlin/.../quickaddwidget/QuickAddWidgetProvider.kt` | `AppWidgetProvider`: lifecycle callbacks, native chip/Clear handling, and routing `+`. |
 | `android/app/src/main/AndroidManifest.xml` | Registers the receiver (`android:exported="false"`) with the `APPWIDGET_UPDATE` filter and provider metadata. |
@@ -134,10 +135,20 @@ Native
 
 ### Variable size
 
-The widget is resizable both ways. The header is fixed-height, and the amount row and the
-two chip rows each use `layout_height="0dp"` + `layout_weight="1"`; the amount field takes
-two of the three columns while `+` takes one. Window width and height changes redraw the
-same layout, so no separate size variants are needed.
+The widget is resizable both ways (`resizeMode="horizontal|vertical"`,
+`minResizeWidth="110dp"`, `minResizeHeight="170dp"`).
+
+- **Width-aware columns:** `QuickAddWidgetRenderer` reads
+  `AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH`. Below 220dp (a 2-column home-screen span,
+  about 168dp on Samsung) it renders `quick_add_widget_compact.xml` with two columns:
+  amount + `+`, then three chip rows (`+1000/+500`, `+200/+100`, `+50/Clear`). At 220dp and
+  wider it renders the 3-column `quick_add_widget.xml`. `onAppWidgetOptionsChanged`
+  re-renders on every resize, so the switch is immediate. Both layouts use the same view
+  IDs, so tap handling and state do not change.
+- **Vertical stretch:** the header is fixed-height, and the amount row and chip rows each
+  use `layout_height="0dp"` + `layout_weight="1"`. The amount field takes two of the three
+  columns while `+` takes one. The grid therefore fills whatever height the user drags it
+  to.
 
 ---
 

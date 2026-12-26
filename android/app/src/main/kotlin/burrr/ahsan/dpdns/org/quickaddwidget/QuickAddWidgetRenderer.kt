@@ -1,6 +1,7 @@
 package burrr.ahsan.dpdns.org.quickaddwidget
 
 import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -22,6 +23,9 @@ internal object QuickAddWidgetRenderer {
     private const val REQUEST_CLEAR = 5
     private const val REQUEST_SAVE = 6
 
+    /** Widgets narrower than this (2 home-screen columns) use the 2-column layout. */
+    private const val COMPACT_WIDTH_THRESHOLD_DP = 220
+
     /** Quick-add amounts, matching the chips in the app's New entry sheet. */
     private val chipViews = listOf(
         R.id.quick_add_amount_1000 to 1000,
@@ -32,7 +36,12 @@ internal object QuickAddWidgetRenderer {
     )
 
     fun render(context: Context, widgetId: Int, state: QuickAddWidgetState): RemoteViews {
-        val views = RemoteViews(context.packageName, R.layout.quick_add_widget)
+        val layoutId = if (isCompact(context, widgetId)) {
+            R.layout.quick_add_widget_compact
+        } else {
+            R.layout.quick_add_widget
+        }
+        val views = RemoteViews(context.packageName, layoutId)
         val formattedAmount = NumberFormat.getIntegerInstance().format(state.pendingAmount)
         views.setTextViewText(
             R.id.quick_add_amount,
@@ -55,6 +64,12 @@ internal object QuickAddWidgetRenderer {
             actionIntent(context, widgetId, ACTION_SAVE, REQUEST_SAVE),
         )
         return views
+    }
+
+    private fun isCompact(context: Context, widgetId: Int): Boolean {
+        val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
+        val widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+        return widthDp in 1 until COMPACT_WIDTH_THRESHOLD_DP
     }
 
     private fun applyStatus(
