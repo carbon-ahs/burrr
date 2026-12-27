@@ -98,7 +98,7 @@ class EntryFormView extends StatelessWidget {
                               width: AppDimensions.busyIndicatorSize,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Icon(Icons.check),
+                          : const Icon(Icons.save),
                     ),
                   ],
                 ),

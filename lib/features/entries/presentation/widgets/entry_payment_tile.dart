@@ -35,17 +35,17 @@ class EntryPaymentTile extends StatelessWidget {
             color: amountColor,
           ),
         ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (entry.isExpense && categoryName != null)
-              Text(categoryName, maxLines: 1, overflow: TextOverflow.ellipsis),
-            if (note != null)
-              Text(note, maxLines: 1, overflow: TextOverflow.ellipsis),
-            Text(_paymentModeLabel(entry.paymentMode)),
-          ],
-        ),
+        // subtitle: Column(
+        //   crossAxisAlignment: CrossAxisAlignment.start,
+        //   mainAxisSize: MainAxisSize.min,
+        //   children: [
+        //     if (entry.isExpense && categoryName != null)
+        //       Text(categoryName, maxLines: 1, overflow: TextOverflow.ellipsis),
+        //     if (note != null)
+        //       Text(note, maxLines: 1, overflow: TextOverflow.ellipsis),
+        //     Text(_paymentModeLabel(entry.paymentMode)),
+        //   ],
+        // ),
         trailing: Text(
           DateTimeFormatter.shortDateTime(entry.occurredAt),
           style: theme.textTheme.bodySmall,
