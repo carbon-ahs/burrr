@@ -67,8 +67,11 @@ The feature follows the architecture in `docs/architecture.md`: presentation →
 | `lib/features/entries/data/datasources/entry_local_data_source.dart` | SQLite queries filtering `deleted_at IS NULL`, joining category names, ordering by `occurred_at`, applying ranges and limits. |
 | `lib/features/entries/data/repositories/entry_repository_impl.dart` | Wraps the data source with `BaseRepository.execute` so exceptions become `Failure`s. |
 | `lib/features/entries/presentation/pages/all_entries_page.dart` | Creates `AllEntriesBloc` for the `/entries` route. |
-| `lib/features/entries/presentation/views/all_entries_view.dart` | Loading, error/retry, empty, and list states for all entries; opens the edit sheet on tap, reloads and shows snackbars for non-null results. |
-| `lib/features/entries/presentation/bloc/all_entries_bloc.dart` | Handles `AllEntriesDataRequested` and exposes `AllEntriesState`. |
+| `lib/features/entries/presentation/views/all_entries_view.dart` | Loading (`RotatingLogo`), error/retry, empty, filtered-empty, and list states for all entries; opens the edit sheet on tap, reloads and shows snackbars for non-null results. See `docs/features/all-entries.md`. |
+| `lib/features/entries/presentation/widgets/entries_filter_bar.dart` | Kind chips and date-range filter controls above the all-entries list. |
+| `lib/features/entries/domain/entities/entry_filter.dart` | Filter value object (kind, inclusive start/end dates). |
+| `lib/features/entries/domain/usecases/filter_entries.dart` | Pure kind + local-date filter applied to the loaded entries. |
+| `lib/features/entries/presentation/bloc/all_entries_bloc.dart` | Handles data requests and filter changes (`AllEntriesKindFilterChanged`, `AllEntriesDateRangeFilterChanged`, `AllEntriesFiltersCleared`), reapplying the filter after reloads. |
 | `lib/features/entries/presentation/widgets/entry_payment_tile.dart` | Entry card used by the all-entries list. |
 | `lib/features/entries/presentation/pages/entry_form_sheet.dart` | Opens the add/edit sheet and returns `EntryFormResult?` (`saved`, `updated`, `deleted`, or `null`). |
 | `lib/app/router/app_routes.dart` / `app_router.dart` | Route path constants and branch routes: `/`, `/entries`, `/settings`. |
@@ -159,9 +162,12 @@ User taps "See all"
       → SQLite: SELECT ... LEFT JOIN expense_categories ...
                 WHERE deleted_at IS NULL
                 ORDER BY occurred_at DESC, created_at DESC
-      → AllEntriesView shows loading / error+Retry / empty / list states
-      → tapping a row opens the edit sheet; non-null result reloads and shows a snackbar
+      → AllEntriesView shows loading (RotatingLogo) / error+Retry / empty / list states
+      → kind chips and date range filter the cached list via FilterEntries
+      → tapping a row opens the edit sheet; non-null result reloads (keeping filters) and shows a snackbar
 ```
+
+See `docs/features/all-entries.md` for the filter details.
 
 ---
 
@@ -197,8 +203,9 @@ User taps "See all"
 | `test/features/entries/data/repositories/entry_repository_impl_test.dart` | Repository methods return `Right` on success and map exceptions to failures, including update/delete not-found. |
 | `test/features/dashboard/presentation/bloc/dashboard_bloc_test.dart` | Loading → success, summary failure, recent failure, and retaining data while refreshing. |
 | `test/features/dashboard/presentation/views/dashboard_view_test.dart` | Summary cards, two-series chart and recent rows render; loading/error/empty/retry; See all navigation; tapping a recent row opens the prefilled edit sheet; update/delete reload and snackbar; dismiss does nothing. |
-| `test/features/entries/presentation/bloc/all_entries_bloc_test.dart` | Loading → success and loading → failure for the all-entries screen. |
-| `test/features/entries/presentation/views/all_entries_view_test.dart` | Mixed signed rows with categories; loading/empty/error/retry; edit sheet update/delete reload + snackbar; dismiss no reload. |
+| `test/features/entries/presentation/bloc/all_entries_bloc_test.dart` | Loading → success and failure; kind/date range filters; clear filters; filter persistence across reloads. |
+| `test/features/entries/presentation/views/all_entries_view_test.dart` | Mixed signed rows with categories; RotatingLogo loader; filters render and dispatch events; filtered empty state; date picker opens; edit sheet update/delete reload + snackbar; dismiss no reload. |
+| `test/features/entries/domain/usecases/filter_entries_test.dart` | Kind and inclusive local-date filtering, open bounds, combined filters, reversed range. |
 | `test/core/utils/money_formatter_test.dart` | Base, signed income/expense, net (positive, negative, zero), and compact axis formatting. |
 
 Run everything with `fvm flutter test`.

@@ -11,7 +11,8 @@ launcher icon is built from the source artwork.
    current theme so it stays readable in both light and dark themes.
 3. For loading states, the `RotatingLogo` widget shows the dental mark from
    `assets/images/svgs/dental-bur.svg` spinning clockwise in a continuous loop. It is a
-   reusable widget, not yet placed on a screen, so any loading view can drop it in.
+   reusable widget; the All entries page uses it while its first load is running. See
+   `docs/features/all-entries.md`.
 4. The original vector artwork stays at `assets/images/svgs/dental-bur.svg`. The static
    `AppLogo` widget still uses the PNG generated from it, while `RotatingLogo` loads the
    SVG at runtime through `flutter_svg`.

@@ -1,7 +1,10 @@
 import 'package:bloc_test/bloc_test.dart';
 import 'package:burrr/core/error/failures.dart';
+import 'package:burrr/features/entries/domain/entities/entry_filter.dart';
+import 'package:burrr/features/entries/domain/entities/entry_kind.dart';
 import 'package:burrr/features/entries/domain/entities/money_entry.dart';
 import 'package:burrr/features/entries/domain/entities/payment_mode.dart';
+import 'package:burrr/features/entries/domain/usecases/filter_entries.dart';
 import 'package:burrr/features/entries/domain/usecases/get_all_entries.dart';
 import 'package:burrr/features/entries/presentation/bloc/all_entries_bloc.dart';
 import 'package:burrr/features/entries/presentation/bloc/all_entries_event.dart';
@@ -15,7 +18,7 @@ class _MockGetAllEntries extends Mock implements GetAllEntries {}
 void main() {
   group(AllEntriesBloc, () {
     final occurredAt = DateTime(2026, 12, 25, 9, 30);
-    final entry = MoneyEntry(
+    final incomeEntry = MoneyEntry(
       id: 'entry-1',
       amount: 1000,
       occurredAt: occurredAt,
@@ -23,27 +26,46 @@ void main() {
       createdAt: occurredAt,
       updatedAt: occurredAt,
     );
+    final expenseEntry = MoneyEntry(
+      id: 'entry-2',
+      amount: 500,
+      kind: EntryKind.expense,
+      occurredAt: occurredAt.subtract(const Duration(days: 1)),
+      paymentMode: PaymentMode.card,
+      createdAt: occurredAt,
+      updatedAt: occurredAt,
+    );
+    final entries = [incomeEntry, expenseEntry];
     late _MockGetAllEntries getAllEntries;
 
     setUp(() {
       getAllEntries = _MockGetAllEntries();
+      when(
+        () => getAllEntries(),
+      ).thenAnswer((_) async => Right<Failure, List<MoneyEntry>>(entries));
     });
 
-    AllEntriesBloc buildBloc() => AllEntriesBloc(getAllEntries: getAllEntries);
+    AllEntriesBloc buildBloc() => AllEntriesBloc(
+      getAllEntries: getAllEntries,
+      filterEntries: const FilterEntries(),
+    );
 
     group(AllEntriesDataRequested, () {
       blocTest<AllEntriesBloc, AllEntriesState>(
         'emits loading then success with the entries',
         setUp: () {
-          when(
-            () => getAllEntries(),
-          ).thenAnswer((_) async => Right<Failure, List<MoneyEntry>>([entry]));
+          when(() => getAllEntries()).thenAnswer(
+            (_) async => Right<Failure, List<MoneyEntry>>([incomeEntry]),
+          );
         },
         build: buildBloc,
         act: (bloc) => bloc.add(const AllEntriesDataRequested()),
         expect: () => [
           const AllEntriesState(status: AllEntriesStatus.loading),
-          AllEntriesState(status: AllEntriesStatus.success, entries: [entry]),
+          AllEntriesState(
+            status: AllEntriesStatus.success,
+            entries: [incomeEntry],
+          ),
         ],
         verify: (_) {
           verify(() => getAllEntries()).called(1);
@@ -70,5 +92,154 @@ void main() {
         errors: () => [isA<DatabaseFailure>()],
       );
     });
+
+    group(AllEntriesKindFilterChanged, () {
+      blocTest<AllEntriesBloc, AllEntriesState>(
+        'filters the loaded entries by expense kind',
+        build: buildBloc,
+        act: (bloc) async {
+          bloc.add(const AllEntriesDataRequested());
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(const AllEntriesKindFilterChanged(EntryKind.expense));
+        },
+        expect: () => [
+          const AllEntriesState(status: AllEntriesStatus.loading),
+          AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+          AllEntriesState(
+            status: AllEntriesStatus.success,
+            entries: [expenseEntry],
+            filter: const EntryFilter(kind: EntryKind.expense),
+          ),
+        ],
+        verify: (_) {
+          verify(() => getAllEntries()).called(1);
+        },
+      );
+
+      blocTest<AllEntriesBloc, AllEntriesState>(
+        'restores every entry when kind returns to all',
+        build: buildBloc,
+        act: (bloc) async {
+          bloc.add(const AllEntriesDataRequested());
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(const AllEntriesKindFilterChanged(EntryKind.expense));
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(const AllEntriesKindFilterChanged(null));
+        },
+        expect: () => [
+          const AllEntriesState(status: AllEntriesStatus.loading),
+          AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+          AllEntriesState(
+            status: AllEntriesStatus.success,
+            entries: [expenseEntry],
+            filter: const EntryFilter(kind: EntryKind.expense),
+          ),
+          AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+        ],
+      );
+    });
+
+    group(AllEntriesDateRangeFilterChanged, () {
+      blocTest<AllEntriesBloc, AllEntriesState>(
+        'filters the loaded entries to the selected local dates',
+        build: buildBloc,
+        act: (bloc) async {
+          bloc.add(const AllEntriesDataRequested());
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(
+            AllEntriesDateRangeFilterChanged(
+              startDate: DateTime(2026, 12, 24),
+              endDate: DateTime(2026, 12, 24),
+            ),
+          );
+        },
+        expect: () => [
+          const AllEntriesState(status: AllEntriesStatus.loading),
+          AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+          AllEntriesState(
+            status: AllEntriesStatus.success,
+            entries: [expenseEntry],
+            filter: EntryFilter(
+              startDate: DateTime(2026, 12, 24),
+              endDate: DateTime(2026, 12, 24),
+            ),
+          ),
+        ],
+      );
+    });
+
+    group(AllEntriesFiltersCleared, () {
+      blocTest<AllEntriesBloc, AllEntriesState>(
+        'clears both kind and date range filters',
+        build: buildBloc,
+        act: (bloc) async {
+          bloc.add(const AllEntriesDataRequested());
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(const AllEntriesKindFilterChanged(EntryKind.expense));
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(
+            AllEntriesDateRangeFilterChanged(
+              startDate: DateTime(2026, 12, 24),
+              endDate: DateTime(2026, 12, 24),
+            ),
+          );
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(const AllEntriesFiltersCleared());
+        },
+        expect: () => [
+          const AllEntriesState(status: AllEntriesStatus.loading),
+          AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+          AllEntriesState(
+            status: AllEntriesStatus.success,
+            entries: [expenseEntry],
+            filter: const EntryFilter(kind: EntryKind.expense),
+          ),
+          AllEntriesState(
+            status: AllEntriesStatus.success,
+            entries: [expenseEntry],
+            filter: EntryFilter(
+              kind: EntryKind.expense,
+              startDate: DateTime(2026, 12, 24),
+              endDate: DateTime(2026, 12, 24),
+            ),
+          ),
+          AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+        ],
+      );
+    });
+
+    blocTest<AllEntriesBloc, AllEntriesState>(
+      'keeps the active filter after reloading entries',
+      build: buildBloc,
+      act: (bloc) async {
+        bloc.add(const AllEntriesDataRequested());
+        await Future<void>.delayed(Duration.zero);
+        bloc.add(const AllEntriesKindFilterChanged(EntryKind.expense));
+        await Future<void>.delayed(Duration.zero);
+        bloc.add(const AllEntriesDataRequested());
+      },
+      expect: () => [
+        const AllEntriesState(status: AllEntriesStatus.loading),
+        AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+        AllEntriesState(
+          status: AllEntriesStatus.success,
+          entries: [expenseEntry],
+          filter: const EntryFilter(kind: EntryKind.expense),
+        ),
+        AllEntriesState(
+          status: AllEntriesStatus.loading,
+          entries: [expenseEntry],
+          filter: const EntryFilter(kind: EntryKind.expense),
+        ),
+        AllEntriesState(
+          status: AllEntriesStatus.success,
+          entries: [expenseEntry],
+          filter: const EntryFilter(kind: EntryKind.expense),
+        ),
+      ],
+      verify: (_) {
+        verify(() => getAllEntries()).called(2);
+      },
+    );
   });
 }

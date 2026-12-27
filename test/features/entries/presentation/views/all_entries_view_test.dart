@@ -1,8 +1,11 @@
 import 'package:bloc_test/bloc_test.dart';
+import 'package:burrr/app/widgets/rotating_logo.dart';
 import 'package:burrr/core/constants/app_strings.dart';
 import 'package:burrr/core/di/injection.dart';
 import 'package:burrr/core/error/failures.dart';
+import 'package:burrr/core/utils/date_time_formatter.dart';
 import 'package:burrr/core/utils/money_formatter.dart';
+import 'package:burrr/features/entries/domain/entities/entry_filter.dart';
 import 'package:burrr/features/entries/domain/entities/entry_kind.dart';
 import 'package:burrr/features/entries/domain/entities/money_entry.dart';
 import 'package:burrr/features/entries/domain/entities/payment_mode.dart';
@@ -145,14 +148,14 @@ void main() {
       },
     );
 
-    testWidgets('shows a spinner while loading', (tester) async {
+    testWidgets('shows the rotating logo loader while loading', (tester) async {
       await pumpView(
         tester,
         const AllEntriesState(status: AllEntriesStatus.loading),
         settle: false,
       );
 
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(RotatingLogo), findsOneWidget);
     });
 
     testWidgets('shows an empty message when there are no entries', (
@@ -164,6 +167,139 @@ void main() {
       );
 
       expect(find.text(AppStrings.noEntriesYet), findsOneWidget);
+    });
+
+    testWidgets('renders the kind and date range filter controls', (
+      tester,
+    ) async {
+      await pumpView(
+        tester,
+        AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+      );
+
+      expect(find.byType(ChoiceChip), findsNWidgets(3));
+      expect(
+        find.widgetWithText(ChoiceChip, AppStrings.allKindsFilter),
+        findsOneWidget,
+      );
+      expect(
+        find.widgetWithText(ChoiceChip, AppStrings.incomeLabel),
+        findsOneWidget,
+      );
+      expect(
+        find.widgetWithText(ChoiceChip, AppStrings.expenseLabel),
+        findsOneWidget,
+      );
+      expect(find.byType(FilterChip), findsOneWidget);
+      expect(find.text(AppStrings.dateRangeFilter), findsOneWidget);
+      expect(find.text(AppStrings.clearFilters), findsNothing);
+
+      final allChip = tester.widget<ChoiceChip>(
+        find.widgetWithText(ChoiceChip, AppStrings.allKindsFilter),
+      );
+      expect(allChip.selected, isTrue);
+    });
+
+    testWidgets('tapping kind chips dispatches the kind filter events', (
+      tester,
+    ) async {
+      await pumpView(
+        tester,
+        AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+      );
+
+      await tester.tap(find.text(AppStrings.incomeLabel));
+      await tester.pump();
+      verify(
+        () => bloc.add(const AllEntriesKindFilterChanged(EntryKind.income)),
+      ).called(1);
+
+      await tester.tap(find.text(AppStrings.expenseLabel));
+      await tester.pump();
+      verify(
+        () => bloc.add(const AllEntriesKindFilterChanged(EntryKind.expense)),
+      ).called(1);
+    });
+
+    testWidgets('tapping All dispatches the all-kinds filter', (tester) async {
+      await pumpView(
+        tester,
+        const AllEntriesState(
+          status: AllEntriesStatus.success,
+          filter: EntryFilter(kind: EntryKind.income),
+        ),
+      );
+
+      await tester.tap(find.text(AppStrings.allKindsFilter));
+      await tester.pump();
+      verify(() => bloc.add(const AllEntriesKindFilterChanged(null))).called(1);
+    });
+
+    testWidgets('shows the active filters and clears them', (tester) async {
+      final filter = EntryFilter(
+        kind: EntryKind.expense,
+        startDate: DateTime(2026, 12, 24),
+        endDate: DateTime(2026, 12, 26),
+      );
+      await pumpView(
+        tester,
+        AllEntriesState(
+          status: AllEntriesStatus.success,
+          entries: [expenseEntry],
+          filter: filter,
+        ),
+      );
+
+      expect(find.text(AppStrings.clearFilters), findsOneWidget);
+      expect(
+        find.text(
+          DateTimeFormatter.dateRange(
+            DateTime(2026, 12, 24),
+            DateTime(2026, 12, 26),
+          ),
+        ),
+        findsOneWidget,
+      );
+      final expenseChip = tester.widget<ChoiceChip>(
+        find.widgetWithText(ChoiceChip, AppStrings.expenseLabel),
+      );
+      expect(expenseChip.selected, isTrue);
+      final dateChip = tester.widget<FilterChip>(find.byType(FilterChip));
+      expect(dateChip.selected, isTrue);
+
+      await tester.tap(find.text(AppStrings.clearFilters));
+      await tester.pump();
+      verify(() => bloc.add(const AllEntriesFiltersCleared())).called(1);
+    });
+
+    testWidgets('shows a no-matches message when filters hide every entry', (
+      tester,
+    ) async {
+      await pumpView(
+        tester,
+        const AllEntriesState(
+          status: AllEntriesStatus.success,
+          filter: EntryFilter(kind: EntryKind.expense),
+        ),
+      );
+
+      expect(find.text(AppStrings.noMatchingEntries), findsOneWidget);
+      expect(find.text(AppStrings.noEntriesYet), findsNothing);
+      expect(find.text(AppStrings.clearFilters), findsOneWidget);
+    });
+
+    testWidgets('tapping the date range chip opens the range picker', (
+      tester,
+    ) async {
+      await pumpView(
+        tester,
+        AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+      );
+
+      await tester.tap(find.text(AppStrings.dateRangeFilter));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DateRangePickerDialog), findsOneWidget);
     });
 
     testWidgets('shows the failure message and retries', (tester) async {

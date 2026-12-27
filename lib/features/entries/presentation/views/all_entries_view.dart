@@ -1,3 +1,4 @@
+import 'package:burrr/app/widgets/rotating_logo.dart';
 import 'package:burrr/core/constants/app_dimensions.dart';
 import 'package:burrr/core/constants/app_strings.dart';
 import 'package:burrr/core/utils/failure_messages.dart';
@@ -7,11 +8,13 @@ import 'package:burrr/features/entries/presentation/bloc/all_entries_event.dart'
 import 'package:burrr/features/entries/presentation/bloc/all_entries_state.dart';
 import 'package:burrr/features/entries/presentation/bloc/entry_form_state.dart';
 import 'package:burrr/features/entries/presentation/pages/entry_form_sheet.dart';
+import 'package:burrr/features/entries/presentation/widgets/entries_filter_bar.dart';
 import 'package:burrr/features/entries/presentation/widgets/entry_payment_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-/// Consumes [AllEntriesBloc] and lists every active entry.
+/// Consumes [AllEntriesBloc] and lists active entries with kind and date
+/// filters.
 class AllEntriesView extends StatelessWidget {
   const AllEntriesView({super.key});
 
@@ -27,7 +30,7 @@ class AllEntriesView extends StatelessWidget {
           if (state.status == AllEntriesStatus.initial ||
               (state.status == AllEntriesStatus.loading &&
                   state.entries.isEmpty)) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: RotatingLogo());
           }
 
           if (state.status == AllEntriesStatus.failure &&
@@ -39,22 +42,50 @@ class AllEntriesView extends StatelessWidget {
             );
           }
 
-          if (state.entries.isEmpty) {
-            return const Center(child: Text(AppStrings.noEntriesYet));
-          }
-
-          return ListView.separated(
-            padding: const EdgeInsets.all(AppDimensions.spacingLG),
-            itemCount: state.entries.length,
-            separatorBuilder: (_, _) =>
-                const SizedBox(height: AppDimensions.spacingSM),
-            itemBuilder: (context, index) {
-              final entry = state.entries[index];
-              return EntryPaymentTile(
-                entry: entry,
-                onTap: () => _openEntryForm(context, entry),
-              );
-            },
+          return Column(
+            children: [
+              EntriesFilterBar(
+                filter: state.filter,
+                onKindChanged: (kind) =>
+                    bloc.add(AllEntriesKindFilterChanged(kind)),
+                onDateRangeChanged: (startDate, endDate) => bloc.add(
+                  AllEntriesDateRangeFilterChanged(
+                    startDate: startDate,
+                    endDate: endDate,
+                  ),
+                ),
+                onClear: () => bloc.add(const AllEntriesFiltersCleared()),
+              ),
+              Expanded(
+                child: state.entries.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(
+                            AppDimensions.spacingLG,
+                          ),
+                          child: Text(
+                            state.filter.isActive
+                                ? AppStrings.noMatchingEntries
+                                : AppStrings.noEntriesYet,
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.all(AppDimensions.spacingLG),
+                        itemCount: state.entries.length,
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: AppDimensions.spacingSM),
+                        itemBuilder: (context, index) {
+                          final entry = state.entries[index];
+                          return EntryPaymentTile(
+                            entry: entry,
+                            onTap: () => _openEntryForm(context, entry),
+                          );
+                        },
+                      ),
+              ),
+            ],
           );
         },
       ),

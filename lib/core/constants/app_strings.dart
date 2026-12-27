@@ -67,6 +67,11 @@ abstract final class AppStrings {
   static const String noEntriesYet = 'No entries yet';
   static const String retry = 'Retry';
   static const String allEntriesTitle = 'All entries';
+  static const String allKindsFilter = 'All';
+  static const String dateRangeFilter = 'Date range';
+  static const String applyFilters = 'Apply';
+  static const String clearFilters = 'Clear filters';
+  static const String noMatchingEntries = 'No entries match these filters';
 
   // Bottom navigation
   static const String navEntries = 'Entries';

@@ -405,7 +405,7 @@ Every Bloc/Cubit follows the installed bloc skill in `.agents/skills/bloc`.
 | --- | --- | --- |
 | `EntryFormBloc` | Bloc | Amount entry via keypad/chips, optional date-time, payment mode, note, validation, create/update/delete submission. |
 | `DashboardBloc` | Bloc | Loads the last-7-days daily income series and the 3 most recent payments; refreshes after a save. Range selector and summaries are future additions. |
-| `AllEntriesBloc` | Bloc | Loads every active payment for the `/entries` screen reached from **See all**. |
+| `AllEntriesBloc` | Bloc | Loads every active payment for the `/entries` screen, keeps the loaded rows in memory, and filters them by kind and inclusive local date range. |
 | `ImportExportBloc` (or `BackupBloc`) | Bloc | Export creation/sharing and CSV import file selection → preview → commit flow. |
 | `ThemeCubit` | Cubit | Implemented. Current `ThemeState`; loads from and persists to `SharedPreferences` through `ThemeRepository` and use cases. Provided above `MaterialApp.router`. |
 
