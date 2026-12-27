@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:burrr/core/error/failures.dart';
 import 'package:burrr/core/repository/base_repository.dart';
 import 'package:burrr/features/entries/data/datasources/entry_local_data_source.dart';
@@ -10,10 +12,18 @@ class EntryRepositoryImpl extends BaseRepository implements EntryRepository {
 
   final EntryLocalDataSource _localDataSource;
 
+  final StreamController<void> _changesController =
+      StreamController<void>.broadcast();
+
+  @override
+  Stream<void> watchChanges() => _changesController.stream;
+
   @override
   Future<Either<Failure, Unit>> add(MoneyEntry entry) {
     return execute(() async {
       await _localDataSource.insertEntry(entry);
+
+      _changesController.add(null);
       return unit;
     });
   }
@@ -22,6 +32,8 @@ class EntryRepositoryImpl extends BaseRepository implements EntryRepository {
   Future<Either<Failure, Unit>> update(MoneyEntry entry) {
     return execute(() async {
       await _localDataSource.updateEntry(entry);
+
+      _changesController.add(null);
       return unit;
     });
   }
@@ -33,6 +45,8 @@ class EntryRepositoryImpl extends BaseRepository implements EntryRepository {
   }) {
     return execute(() async {
       await _localDataSource.deleteEntry(id: id, deletedAt: deletedAt);
+
+      _changesController.add(null);
       return unit;
     });
   }

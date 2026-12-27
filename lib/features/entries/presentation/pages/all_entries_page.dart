@@ -7,6 +7,8 @@ import 'package:burrr/features/entries/presentation/views/all_entries_view.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../domain/usecases/watch_entry_changes.dart';
+
 /// Provides [AllEntriesBloc] to [AllEntriesView] and triggers the first load.
 class AllEntriesPage extends StatelessWidget {
   const AllEntriesPage({super.key});
@@ -17,6 +19,7 @@ class AllEntriesPage extends StatelessWidget {
       create: (_) => AllEntriesBloc(
         getAllEntries: getIt<GetAllEntries>(),
         filterEntries: getIt<FilterEntries>(),
+        watchEntryChanges: getIt<WatchEntryChanges>(),
       )..add(const AllEntriesDataRequested()),
       child: const AllEntriesView(),
     );

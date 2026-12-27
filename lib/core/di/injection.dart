@@ -42,6 +42,8 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 
+import '../../features/entries/domain/usecases/watch_entry_changes.dart';
+
 final GetIt getIt = GetIt.instance;
 
 /// Registers app-wide dependencies.
@@ -191,5 +193,9 @@ Future<void> configureDependencies() async {
       getDefaultEntryKind: getIt<GetDefaultEntryKind>(),
       setDefaultEntryKind: getIt<SetDefaultEntryKind>(),
     ),
+  );
+
+  getIt.registerLazySingleton<WatchEntryChanges>(
+    () => WatchEntryChanges(getIt<EntryRepository>()),
   );
 }

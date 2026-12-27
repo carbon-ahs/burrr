@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc/bloc.dart';
 import 'package:burrr/core/error/failures.dart';
 import 'package:burrr/features/dashboard/domain/entities/weekly_summary.dart';
@@ -6,15 +8,25 @@ import 'package:burrr/features/dashboard/presentation/bloc/dashboard_event.dart'
 import 'package:burrr/features/dashboard/presentation/bloc/dashboard_state.dart';
 import 'package:burrr/features/entries/domain/usecases/get_recent_entries.dart';
 
+import '../../../entries/domain/usecases/watch_entry_changes.dart';
+
 /// Loads the weekly income/expense summary and the latest entries.
 class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
+  final WatchEntryChanges _watchEntryChanges;
+
+  StreamSubscription<void>? _entryChangesSubscription;
   DashboardBloc({
     required GetLastSevenDaysSummary getLastSevenDaysSummary,
     required GetRecentEntries getRecentEntries,
+    required WatchEntryChanges watchEntryChanges,
   }) : _getLastSevenDaysSummary = getLastSevenDaysSummary,
        _getRecentEntries = getRecentEntries,
+       _watchEntryChanges = watchEntryChanges,
        super(const DashboardState()) {
     on<DashboardDataRequested>(_onDataRequested);
+    _entryChangesSubscription = _watchEntryChanges().listen((_) {
+      add(const DashboardDataRequested());
+    });
   }
 
   static const int recentEntryLimit = 3;
@@ -69,5 +81,11 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         );
       },
     );
+  }
+
+  @override
+  Future<void> close() async {
+    await _entryChangesSubscription?.cancel();
+    await super.close();
   }
 }

@@ -27,4 +27,7 @@ abstract class EntryRepository {
     required DateTime start,
     required DateTime end,
   });
+
+  /// Notifies when an entry is added, updated, or deleted.
+  Stream<void> watchChanges();
 }

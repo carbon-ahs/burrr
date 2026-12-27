@@ -14,12 +14,9 @@ Note for/by human developer. if u are agent, don't touch it.
 10. **FVM / Flutter version.** no Flutter version pinned use whatever installed in this device, and I want tests (unit/bloc with `bloc_test` + `mocktail`) as part of the standard
 
 =======
-
-
-App id / package name? (burrr.ahsan.dpdns.org; displayed name "Burrr")
-Money: integer tk only
-Payment modes: Cash / Card / Mobile banking, default is cash
-Keypad: custom in-sheet keypad (my recommendation) rather than the system keyboard?
-Average/day: all calendar days in range
-Dio/API handler: defer until sync actually exists (outbox + schema ready now)
-FVM: pin the installed 3.32.4 in .fvmrc so all commands are fvm flutter … — fine
+App has some problems.
+1. Newly added entries does not appirs in the all entries screen. 
+2. If i dlt/edit any entry from dashboard, no change reflecting in all entry.
+3. same is true if dlt/edit any entry from all entries screen, no change reflecting in dashbord.
+4. but, if i stop the app and enter again it appears right data in the screens. 
+5. soft dlt needs to be removed. delete means dlt from db. thats it
