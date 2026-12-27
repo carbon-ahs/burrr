@@ -8,9 +8,9 @@ and contracts see `README.md`.
 > Status: core foundation, entry creation/editing/deletion (income and expenses), expense category
 > management, the dashboard (Income / Expenses / Net summary cards, last-seven-days two-line
 > chart, recent entries, all-entries list), bottom navigation, the Settings dark/light theme
-> switch, and the Android quick-add home screen widget are implemented. Data transfer and the
-> dashboard range selector are planned; this document describes the target architecture they must
-> follow.
+> switch and default entry type preference, and the Android quick-add home screen widget are
+> implemented. Data transfer and the dashboard range selector are planned; this document describes
+> the target architecture they must follow.
 
 ---
 
@@ -143,9 +143,9 @@ lib/
       data/                         # CsvEntryCodec, file picker/share wrappers
       presentation/                 # export/import blocs, preview page
     settings/
-      domain/                       # AppThemePreference, ThemeRepository, get/set use cases
-      data/                         # SharedPreferences data source, repository implementation
-      presentation/                 # ThemeCubit, ThemeState, SettingsPage/View
+      domain/                       # AppThemePreference, DefaultEntryKind, repositories, get/set use cases
+      data/                         # SharedPreferences data sources, repository implementations
+      presentation/                 # ThemeCubit, DefaultEntryKindCubit, SettingsPage/View
 test/
   core/                             # mirrors lib/core structure
   features/                         # mirrors lib/features structure
@@ -189,6 +189,9 @@ Forbidden:
     (nullable; required for expense, null for income), categoryName (populated by list joins,
     not stored on the row), occurredAt, note, paymentMode, createdAt, updatedAt, deletedAt.
   - `ExpenseCategory`: id, name, createdAt, updatedAt, deletedAt; `othersId = 1` and `isOthers`.
+  - `AppThemePreference` (`light` / `dark`) and `DefaultEntryKind` (`income` / `expense`):
+    settings-only enums kept separate from entries `EntryKind` so feature domains do not depend
+    on each other; presentation maps `DefaultEntryKind` to `EntryKind` when opening the form.
 - **Repository contracts:** abstract classes returning `Future<Either<Failure, T>>` (or
   `Stream` where needed). Named from the consumer's perspective (`EntryRepository`,
   `ExpenseCategoryRepository`).
@@ -202,6 +205,8 @@ Forbidden:
   - `GetExpenseCategories` / `AddExpenseCategory` / `RenameExpenseCategory` /
     `DeleteExpenseCategory` — category list/add/rename/delete; add and rename trim and validate
     names (non-empty, max 40), then pass the injected clock.
+  - `GetThemePreference` / `SetThemePreference` and `GetDefaultEntryKind` /
+    `SetDefaultEntryKind` — read and persist the settings preferences.
   - Dashboard calculations (`GetLastSevenDaysSummary`) live in a domain use case so they are
     testable without UI.
 
@@ -270,7 +275,7 @@ navigation bar (`AppShellPage`) and three branches:
 | --- | --- |
 | `/` | Dashboard (tab 0) |
 | `/entries` | All payments / entries list (tab 1); also reached from **See all** |
-| `/settings` | Settings: dark/light mode switch (tab 2) |
+| `/settings` | Settings: dark/light mode switch, default entry type, and category settings entry (tab 2) |
 | `/entries/new` (or dashboard bottom sheet) | New entry form |
 | `/entries/:id/edit` | Edit existing entry |
 | `/settings/import` | CSV import preview and confirmation |
@@ -408,6 +413,7 @@ Every Bloc/Cubit follows the installed bloc skill in `.agents/skills/bloc`.
 | `AllEntriesBloc` | Bloc | Loads every active payment for the `/entries` screen, keeps the loaded rows in memory, and filters them by kind and inclusive local date range. |
 | `ImportExportBloc` (or `BackupBloc`) | Bloc | Export creation/sharing and CSV import file selection → preview → commit flow. |
 | `ThemeCubit` | Cubit | Implemented. Current `ThemeState`; loads from and persists to `SharedPreferences` through `ThemeRepository` and use cases. Provided above `MaterialApp.router`. |
+| `DefaultEntryKindCubit` | Cubit | Implemented. Current `DefaultEntryKindState` (default Expense); loads from and persists to `SharedPreferences` through `EntryDefaultsRepository` and use cases. Created per Settings screen from a `get_it` factory. |
 
 Dashboard calculations are performed by domain code called from the bloc, so they can be
 unit-tested without widgets.
@@ -418,15 +424,28 @@ unit-tested without widgets.
 
 ### Entry form bottom sheet
 
-- Opened from the dashboard FAB; draggable modal sheet.
-- Large amount readout formatted with the shared currency formatter.
-- Custom in-sheet numeric keypad (digits, `00`, backspace, clear) so the system keyboard does
-  not cover the layout.
-- Quick-add chip row: `+1000`, `+500`, `+200`, `+100`, `+50` (BDT); tapping adds to the
-  current amount.
-- Date/time picker chip (defaults to now), payment mode chips (default Cash), optional note.
+- Opened from the dashboard FAB as a draggable modal sheet; new entries use the saved default
+  entry type (Expense for a first-time user, changeable in Settings → **Entry form**). The
+  preference is read only for new entries; edit sheets ignore it. See
+  `docs/features/add-entry-flow.md`.
+- **Expense default:** opens at the sheet's regular height with **Expense** selected, **Others**
+  preselected, and no quick-amount chips.
+- **Income default:** opens at half height inside a `DraggableScrollableSheet` (`expand: false`,
+  initial/min 0.5, snap to `[0.5, 1.0]`); dragging the sheet up reveals the custom keypad.
+- Compact layout: an Income/Expense segmented button, a large amount readout formatted with the
+  shared currency formatter, and a dense note field.
+- Quick-add chip row (`+1000`, `+500`, `+200`, `+100`, `+50` BDT) appears only while **Income**
+  is selected; selecting **Expense** hides it and shows the category row (dropdown + compact
+  **New category** action) instead.
+- Date/time picker chip (defaults to now), payment mode dropdown (defaults to Cash), optional
+  note.
+- Title row has top-right icon actions: a filled check `IconButton` (tooltip "Save entry" or
+  "Update entry", spinner while saving) and, in edit mode, a trash `IconButton` (tooltip "Delete
+  entry") beside it. There are no bottom Save/Delete text buttons.
+- Custom in-sheet numeric keypad (digits, `00`, backspace, clear) with compact 48 px button
+  height so the system keyboard does not cover the layout.
 - Save action dispatches `EntryFormSubmitted`; validation errors come from state.
-- Editing reuses the same form pre-filled from an entry.
+- Editing reuses the same compact form pre-filled from an entry at regular height.
 
 ### Dashboard (implemented MVP)
 
@@ -457,7 +476,10 @@ unit-tested without widgets.
 
 ### Settings
 
-- Implemented: one dark/light mode switch persisted in `SharedPreferences`.
+- Implemented: one dark/light mode switch and a default entry type (**Income** / **Expense**,
+  default Expense) segmented control, both persisted in `SharedPreferences`
+  (`settings.dark_mode`, `settings.default_entry_kind`). **Expense categories** navigates to the
+  category management screen. See `docs/features/settings.md`.
 - Planned: CSV export and import entry points (leading to the data transfer flow), with
   plain-language descriptions.
 

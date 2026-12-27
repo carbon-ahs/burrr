@@ -83,6 +83,10 @@ abstract final class AppStrings {
   static const String darkModeLabel = 'Dark mode';
   static const String darkModeSubtitle =
       'Switch between light and dark colours';
+  static const String entryFormSection = 'Entry form';
+  static const String defaultEntryKindLabel = 'Default entry type';
+  static const String defaultEntryKindSubtitle =
+      'Preselected when adding a new entry';
 
   // Errors
   static const String databaseFailure =

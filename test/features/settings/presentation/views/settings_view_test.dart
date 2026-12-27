@@ -2,6 +2,9 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:burrr/app/router/app_routes.dart';
 import 'package:burrr/core/constants/app_strings.dart';
 import 'package:burrr/features/settings/domain/entities/app_theme_preference.dart';
+import 'package:burrr/features/settings/domain/entities/default_entry_kind.dart';
+import 'package:burrr/features/settings/presentation/bloc/default_entry_kind_cubit.dart';
+import 'package:burrr/features/settings/presentation/bloc/default_entry_kind_state.dart';
 import 'package:burrr/features/settings/presentation/bloc/theme_cubit.dart';
 import 'package:burrr/features/settings/presentation/bloc/theme_state.dart';
 import 'package:burrr/features/settings/presentation/views/settings_view.dart';
@@ -13,23 +16,42 @@ import 'package:mocktail/mocktail.dart';
 
 class _MockThemeCubit extends MockCubit<ThemeState> implements ThemeCubit {}
 
+class _MockDefaultEntryKindCubit extends MockCubit<DefaultEntryKindState>
+    implements DefaultEntryKindCubit {}
+
 void main() {
   group(SettingsView, () {
     late _MockThemeCubit cubit;
+    late _MockDefaultEntryKindCubit defaultEntryKindCubit;
 
     setUp(() {
       cubit = _MockThemeCubit();
+      defaultEntryKindCubit = _MockDefaultEntryKindCubit();
     });
 
-    Future<void> pumpView(WidgetTester tester, ThemeState state) async {
-      when(() => cubit.state).thenReturn(state);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: BlocProvider<ThemeCubit>.value(
-            value: cubit,
-            child: const SettingsView(),
+    Widget wrapView({required Widget child}) {
+      return MultiBlocProvider(
+        providers: [
+          BlocProvider<ThemeCubit>.value(value: cubit),
+          BlocProvider<DefaultEntryKindCubit>.value(
+            value: defaultEntryKindCubit,
           ),
-        ),
+        ],
+        child: child,
+      );
+    }
+
+    Future<void> pumpView(
+      WidgetTester tester,
+      ThemeState state, {
+      DefaultEntryKindState defaultKindState = const DefaultEntryKindState(
+        status: DefaultEntryKindStatus.ready,
+      ),
+    }) async {
+      when(() => cubit.state).thenReturn(state);
+      when(() => defaultEntryKindCubit.state).thenReturn(defaultKindState);
+      await tester.pumpWidget(
+        MaterialApp(home: wrapView(child: const SettingsView())),
       );
       await tester.pumpAndSettle();
     }
@@ -92,21 +114,75 @@ void main() {
       verify(() => cubit.setDarkMode(isDark: false)).called(1);
     });
 
+    testWidgets('shows the default entry type with expense selected', (
+      tester,
+    ) async {
+      await pumpView(tester, const ThemeState(status: ThemeStatus.ready));
+
+      expect(find.text(AppStrings.entryFormSection), findsOneWidget);
+      expect(find.text(AppStrings.defaultEntryKindLabel), findsOneWidget);
+      expect(find.text(AppStrings.defaultEntryKindSubtitle), findsOneWidget);
+      final selector = tester.widget<SegmentedButton<DefaultEntryKind>>(
+        find.byType(SegmentedButton<DefaultEntryKind>),
+      );
+      expect(selector.selected, {DefaultEntryKind.expense});
+    });
+
+    testWidgets('selecting income saves the default entry type', (
+      tester,
+    ) async {
+      when(
+        () => defaultEntryKindCubit.setDefaultKind(DefaultEntryKind.income),
+      ).thenAnswer((_) async {});
+      await pumpView(tester, const ThemeState(status: ThemeStatus.ready));
+
+      await tester.tap(find.text(AppStrings.incomeLabel));
+      await tester.pump();
+
+      verify(
+        () => defaultEntryKindCubit.setDefaultKind(DefaultEntryKind.income),
+      ).called(1);
+    });
+
+    testWidgets('selecting expense saves the default entry type', (
+      tester,
+    ) async {
+      when(
+        () => defaultEntryKindCubit.setDefaultKind(DefaultEntryKind.expense),
+      ).thenAnswer((_) async {});
+      await pumpView(
+        tester,
+        const ThemeState(status: ThemeStatus.ready),
+        defaultKindState: const DefaultEntryKindState(
+          status: DefaultEntryKindStatus.ready,
+          kind: DefaultEntryKind.income,
+        ),
+      );
+
+      await tester.tap(find.text(AppStrings.expenseLabel));
+      await tester.pump();
+
+      verify(
+        () => defaultEntryKindCubit.setDefaultKind(DefaultEntryKind.expense),
+      ).called(1);
+    });
+
     testWidgets(
       'shows the expense categories tile and navigates to category settings',
       (tester) async {
         when(
           () => cubit.state,
         ).thenReturn(const ThemeState(status: ThemeStatus.ready));
+        when(() => defaultEntryKindCubit.state).thenReturn(
+          const DefaultEntryKindState(status: DefaultEntryKindStatus.ready),
+        );
         final router = GoRouter(
           initialLocation: AppRoutes.settings,
           routes: [
             GoRoute(
               path: AppRoutes.settings,
-              builder: (context, state) => BlocProvider<ThemeCubit>.value(
-                value: cubit,
-                child: const SettingsView(),
-              ),
+              builder: (context, state) =>
+                  wrapView(child: const SettingsView()),
             ),
             GoRoute(
               path: AppRoutes.expenseCategories,

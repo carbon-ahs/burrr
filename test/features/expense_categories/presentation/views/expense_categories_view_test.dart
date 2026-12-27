@@ -144,11 +144,7 @@ void main() {
     );
 
     testWidgets('shows a spinner on the first load', (tester) async {
-      await pumpMockView(
-        tester,
-        const ExpenseCategoriesState(),
-        settle: false,
-      );
+      await pumpMockView(tester, const ExpenseCategoriesState(), settle: false);
 
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
     });

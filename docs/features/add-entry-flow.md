@@ -17,39 +17,49 @@ each other.
 
 1. The dashboard opens with summary cards, a seven-day chart, and recent entries. The **+** button
    sits in the bottom right corner.
-2. Tapping **+** slides up a bottom sheet titled "New entry".
-3. The sheet shows:
-   - an **Income / Expense** segmented button (defaults to Income);
+2. Tapping **+** slides up a bottom sheet titled "New entry". A new entry uses the saved default
+   entry type from Settings → **Entry form**; a first-time user starts with **Expense** selected.
+   - When the default is **Expense**, the sheet opens at its natural height with **Expense**
+     selected, the **Others** category preselected, and no quick-amount chips.
+   - When the default is **Income**, the sheet opens at half height showing the top of the form.
+     Dragging the sheet up snaps it to full height and reveals the custom keypad. Editing an
+     existing entry always uses the regular full-height sheet and ignores this setting.
+3. The compact form shows:
+   - an **Income / Expense** segmented button (defaults to the saved default type);
    - the current amount in large type, starting at `৳0`, with a **Clear** action once positive;
-   - a row of quick-add chips: `+1000`, `+500`, `+200`, `+100`, `+50`;
-   - when **Expense** is selected, a **Category** dropdown defaulting to **Others** and a
-     **New category** button;
+   - a row of quick-add chips (`+1000`, `+500`, `+200`, `+100`, `+50`) only while **Income** is
+     selected; selecting **Expense** hides them;
+   - when **Expense** is selected, a **Category** dropdown defaulting to **Others** with a
+     compact **New category** action beside it;
    - a time chip (defaults to now) and a payment mode dropdown (defaults to Cash);
-   - an optional note field;
+   - a compact optional note field;
    - a custom numeric keypad (`1–9`, `00`, `0`, backspace);
-   - a **Save entry** button.
-4. The user enters the amount with the keypad, taps chips to add preset amounts, and optionally
-   changes the kind, category (for expenses), time, payment mode, or note.
-5. Tapping **Save entry** stores the entry in the local SQLite database. While saving, the form
-   locks and the button shows a spinner.
+   - a top-right filled icon button (check mark, tooltip "Save entry") in the title row.
+4. The user enters the amount with the keypad, taps chips to add preset amounts (income only), and
+   optionally changes the kind, category (for expenses), time, payment mode, or note. Switching to
+   **Expense** hides the chips and shows the category row; switching back to **Income** hides the
+   category row and shows the chips again.
+5. Tapping the top-right save icon stores the entry in the local SQLite database. While saving, the
+   form locks and the icon is replaced with a spinner.
 6. On success the sheet closes, the dashboard refreshes its summary cards, chart, and recent
    entries, and shows an "Entry saved" confirmation.
 
 ### Editing an existing entry
 
 1. Tapping any payment row on the dashboard recent list or the **All entries** page opens the same
-   sheet titled "Edit entry", prefilled with the entry's amount, kind, category (for expenses),
-   date/time, payment mode, and note.
-2. The primary button reads **Update entry**, and an outlined **Delete entry** button appears below
-   it.
+   sheet at regular height, titled "Edit entry", prefilled with the entry's amount, kind, category
+   (for expenses), date/time, payment mode, and note.
+2. The title row shows a delete icon button (trash, tooltip "Delete entry") beside the top-right
+   filled update icon button (check mark, tooltip "Update entry"). There are no bottom Save or
+   Delete text buttons.
 3. Saving changes refreshes the underlying list/dashboard and shows "Entry updated".
 4. If the user saves without changing any normalized value, the sheet still closes and reports
    "Entry updated", but no database write or outbox row is made and `updated_at` stays unchanged.
 
 ### Deleting an existing entry
 
-1. In edit mode, tapping **Delete entry** opens a confirmation dialog: "Delete entry?" with
-   **Cancel** and a red **Delete** button.
+1. In edit mode, tapping the top-right delete icon opens a confirmation dialog: "Delete entry?"
+   with **Cancel** and a red **Delete** button.
 2. Cancelling leaves the entry and sheet untouched.
 3. Confirming locks the form, soft-deletes the entry, closes the sheet, refreshes the list, and
    shows "Entry deleted".
@@ -64,11 +74,11 @@ The feature follows the architecture in `docs/architecture.md`: presentation →
 | --- | --- |
 | `lib/features/dashboard/presentation/views/dashboard_view.dart` | Hosts the FAB, opens the new-entry sheet, opens edit sheets from recent rows, reloads after a result, and shows the saved/updated/deleted snackbar. |
 | `lib/features/entries/presentation/views/all_entries_view.dart` | Lists all active entries and opens the edit sheet on row tap; reloads and shows snackbars for non-null results. |
-| `lib/features/entries/presentation/pages/entry_form_sheet.dart` | Creates `EntryFormBloc` from DI, starts it with an optional entry, and exposes `showEntryFormSheet(context, entry:)`. |
-| `lib/features/entries/presentation/views/entry_form_view.dart` | Draws the form, forwards user actions to the bloc, hosts the new-category dialog and delete confirmation, and pops the sheet with the result on success. Contains no business logic. |
-| `lib/features/entries/presentation/widgets/entry_keypad.dart` | The 12-button numeric keypad. |
-| `lib/features/entries/presentation/widgets/quick_amount_chips.dart` | The `+1000 … +50` chips. |
-| `lib/features/entries/presentation/bloc/entry_form_bloc.dart` | All form logic: amount input, kind/category rules, category loading/creation, edit prefill, submit/update/delete, locking, validation, success/failure. |
+| `lib/features/entries/presentation/pages/entry_form_sheet.dart` | Resolves the saved default entry type for new entries (falling back to Expense on failure), creates `EntryFormBloc`, wraps an income-default new-entry form in the half-height draggable sheet, and exposes `showEntryFormSheet(context, entry:)`. |
+| `lib/features/entries/presentation/views/entry_form_view.dart` | Draws the compact form and forwards user actions to the bloc. Shows the top-right save/update and delete icon actions, hides quick chips for expenses, hosts the new-category dialog and delete confirmation, attaches the sheet's optional scroll controller, and pops the sheet with the result on success. Contains no business logic. |
+| `lib/features/entries/presentation/widgets/entry_keypad.dart` | The 12-button numeric keypad with compact 48 px button height. |
+| `lib/features/entries/presentation/widgets/quick_amount_chips.dart` | The `+1000 … +50` chips, rendered only for income entries. |
+| `lib/features/entries/presentation/bloc/entry_form_bloc.dart` | All form logic: default kind/amount input, kind/category rules, category loading/creation, edit prefill, submit/update/delete, locking, validation, success/failure. |
 | `lib/features/entries/presentation/bloc/entry_form_event.dart` | Sealed actions accepted by the form. |
 | `lib/features/entries/presentation/bloc/entry_form_state.dart` | One state class with status enum, result enum, fields, category/dialog state, validation flags, and `copyWith`. |
 | `lib/features/entries/domain/entities/money_entry.dart` | Domain object for one income or expense entry (`amount`, `kind`, `categoryId`, `categoryName`, timestamps, soft-delete marker). |
@@ -84,6 +94,11 @@ The feature follows the architecture in `docs/architecture.md`: presentation →
 | `lib/features/entries/data/repositories/entry_repository_impl.dart` | Connects the use cases to the data source and converts exceptions to failures. |
 | `lib/features/expense_categories/...` | Category use cases, data source, model, repository, and management screen; see `docs/features/expenses.md`. |
 | `lib/core/widgets/category_name_dialog.dart` | Shared add/rename category dialog used by the form's **New category** action. |
+| `lib/features/settings/domain/entities/default_entry_kind.dart` | Pure Dart enum (`income`, `expense`) for the saved in-app default entry type, kept in the settings feature so entries domain does not import settings. |
+| `lib/features/settings/domain/repositories/entry_defaults_repository.dart` | Contract for reading and saving the default entry type. |
+| `lib/features/settings/domain/usecases/get_default_entry_kind.dart` / `set_default_entry_kind.dart` | Read and save the default entry type. |
+| `lib/features/settings/data/datasources/entry_defaults_local_data_source.dart` | Reads/writes the `settings.default_entry_kind` string in `SharedPreferences` (`'income'` / `'expense'`, default Expense). |
+| `lib/features/settings/data/repositories/entry_defaults_repository_impl.dart` | Wraps the data source with `BaseRepository.execute` so errors become `Failure`s. |
 | `lib/core/di/injection.dart` | Registers the database, data sources, repositories, use cases, and category dependencies. |
 | `lib/core/constants/app_strings.dart` | Every label and message shown in the UI. |
 | `lib/core/constants/input_limits.dart` | Shared limits: max amount, max note length, max category name length. |
@@ -120,12 +135,30 @@ Specific rules in the bloc:
 - Any edit resets the status to `editing` and clears a previous validation or failure message.
 - While submitting, deleting, or after success, edit events are ignored (`_canEdit`).
 
+### Default entry kind and sheet height
+
+- `showEntryFormSheet` calls `GetDefaultEntryKind` only when `entry == null`. Edit sheets pass an
+  unused Expense default and never read the preference.
+- If reading the preference fails, the new-entry sheet falls back to Expense.
+- `EntryFormSheet` maps `DefaultEntryKind` to entries `EntryKind` in presentation and passes it as
+  `EntryFormBloc(defaultKind: ...)`.
+- A new entry whose default kind is **Income** is wrapped in a `DraggableScrollableSheet`
+  (`expand: false`, `minChildSize: 0.5`, default `initialChildSize: 0.5`, `snap: true`,
+  `snapSizes: [0.5, 1.0]`). `EntryFormView` attaches the sheet's scroll controller to its single
+  scroll view, so dragging up snaps the sheet to full height and reveals the keypad.
+- A new entry whose default kind is **Expense**, and every edit sheet, renders the form without the
+  draggable wrapper at its natural/modal height.
+
 ### Kind and category rules
 
-- The form starts on **Income** with no category.
+- The form starts with the supplied `defaultKind` (Expense for a first-time user) and an
+  `EntryKind.expense` default initializes `categoryId` to **Others** (id 1); an income default
+  starts with `categoryId = null`.
 - `EntryFormKindChanged(expense)` keeps the current category if it is valid (`Others` or present in
   the loaded category list); otherwise it selects **Others** (id 1) immediately.
 - `EntryFormKindChanged(income)` clears `categoryId` and any category validation error.
+- The view shows quick-amount chips only for `kind == income`; expense shows the category row
+  (dropdown plus **New category**) instead.
 - `EntryFormCategoryChanged` is accepted only while editing an expense and only for a valid
   category id.
 - On start, the bloc loads categories with `GetExpenseCategories`. The category section shows a
@@ -147,7 +180,7 @@ into one `DateTime`.
 ## 4. Flow 2 — saving a new entry (asynchronous)
 
 ```text
-User taps "Save entry"
+User taps the top-right save icon ("Save entry" tooltip)
   → EntryFormView adds EntryFormSubmitted
   → EntryFormBloc:
        1. if amount <= 0 → show "Enter an amount greater than zero" and stop
@@ -195,11 +228,12 @@ Key points:
 ```text
 User taps an entry row (Dashboard recent list or All entries)
   → showEntryFormSheet(context, entry: entry)
+      → does not read the default entry kind; passes EntryKind.expense as unused default
       → EntryFormSheet creates EntryFormBloc and adds EntryFormStarted(entry: entry)
       → bloc emits state prefilled with the entry's values
       → loads active categories for the expense picker
-  → EntryFormView shows "Edit entry", "Update entry", and "Delete entry"
-  → user changes one or more fields and taps "Update entry"
+  → EntryFormView shows "Edit entry" with top-right update (check) and delete (trash) icons
+  → user changes one or more fields and taps the top-right update icon
       → EntryFormSubmitted
       → UpdateEntry(original: editingEntry, amount, occurredAt, kind, categoryId,
                     paymentMode, note):
@@ -238,7 +272,7 @@ If the entry was already deleted or is missing, the repository returns
 ## 6. Flow 4 — deleting an existing entry
 
 ```text
-In edit mode, user taps "Delete entry"
+In edit mode, user taps the top-right delete (trash) icon
   → EntryFormView shows AlertDialog "Delete entry?" (Cancel / Delete)
   → Cancel pops the dialog; nothing is sent
   → Delete pops the dialog and adds EntryFormDeleteRequested
@@ -307,6 +341,11 @@ return `categoryName` for display; category names are never stored on the entry 
 | Editing/deleting an entry that is already soft-deleted or missing | `EntryNotFoundFailure` shown as "This entry no longer exists." |
 | Cancelling delete confirmation | Dialog closes; entry is untouched. |
 | Dismissing the sheet by dragging/scrolling or back | Sheet pops with `null`; caller does not reload or show a snackbar. |
+| Saved default entry kind is Expense | New-entry sheet opens at regular height with Expense selected, Others preselected, and no quick-amount chips. |
+| Saved default entry kind is Income | New-entry sheet opens at half height; dragging up snaps to full height and reveals the keypad. |
+| Reading the default entry kind fails | New entry falls back to Expense and still opens. |
+| Editing any entry | Saved default entry kind is ignored; sheet is regular height and prefilled from the entry. |
+| Switching kind in the form | Quick chips appear only for Income; selecting Expense hides them and shows the category row with Others selected if none was valid. |
 
 ---
 
@@ -320,10 +359,13 @@ return `categoryName` for display; category names are never stored on the entry 
 | `test/features/entries/data/models/entry_model_test.dart` | Entity ↔ database row mapping including kind/category/joined category name, soft-delete column, unknown payment mode fallback. |
 | `test/features/entries/data/datasources/entry_local_data_source_test.dart` | Entry + outbox written together; expense category checks; update/delete behavior; rollback when the outbox insert fails; soft-delete filtering and category join. |
 | `test/features/entries/data/repositories/entry_repository_impl_test.dart` | Success and failure mapping through `BaseRepository` for add/update/delete/list. |
-| `test/features/entries/presentation/bloc/entry_form_bloc_test.dart` | Every event handler: digits, cap, `00`, backspace, clear, chips, kind/category rules, category load/retry/dialog/create, time/mode/note, validation, add/edit/no-op/failure, delete, locking/ignored events. |
-| `test/features/entries/presentation/views/entry_form_view_test.dart` | Form rendering, taps to bloc, expense toggle/category picker, new-category dialog success/failure, edit prefill, update/delete confirmation, failure messages, busy/disabled states. |
+| `test/features/entries/presentation/bloc/entry_form_bloc_test.dart` | Every event handler: default income/expense start, digits, cap, `00`, backspace, clear, chips, kind/category rules, category load/retry/dialog/create, time/mode/note, validation, add/edit/no-op/failure, delete, locking/ignored events. |
+| `test/features/entries/presentation/pages/entry_form_sheet_test.dart` | New entries open at half height when the saved default is Income (draggable sheet snaps 0.5 → 1.0), open without the draggable wrapper for Expense, fall back to Expense when the preference read fails, and edit mode never reads the preference or uses the half-height sheet. |
+| `test/features/entries/presentation/views/entry_form_view_test.dart` | Form rendering, top-right save/update/delete icon tooltips, chips hidden for expenses, taps to bloc, expense toggle/category picker, new-category dialog success/failure, edit prefill, update/delete confirmation, failure messages, busy/disabled states. |
 | `test/features/entries/presentation/views/all_entries_view_test.dart` | Mixed signed rows with categories; loading/empty/failure/retry; opening edit sheet; reload + snackbar after update/delete; dismiss does nothing. |
 | `test/features/dashboard/presentation/views/dashboard_view_test.dart` | Tapping a recent row opens the prefilled edit sheet; saving/deleting reloads and shows the confirmation. |
+| `test/features/settings/presentation/views/settings_view_test.dart` | Settings renders the default entry type control (Expense first, then saved Income), selecting Income/Expense calls the cubit, and the dark-mode/category tests still pass. |
+| `test/features/settings/...` | Default entry kind data source, repository, use cases, and `DefaultEntryKindCubit` coverage; see `docs/features/settings.md`. |
 
 Run everything with `fvm flutter test`. The earlier core tests cover the database, migrations,
 backup/restore, and base repository.

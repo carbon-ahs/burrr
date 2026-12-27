@@ -19,13 +19,22 @@ class EntryFormBloc extends Bloc<EntryFormEvent, EntryFormState> {
     required DeleteEntry deleteEntry,
     required GetExpenseCategories getExpenseCategories,
     required AddExpenseCategory addExpenseCategory,
+    required EntryKind defaultKind,
     DateTime Function()? clock,
   }) : _addEntry = addEntry,
        _updateEntry = updateEntry,
        _deleteEntry = deleteEntry,
        _getExpenseCategories = getExpenseCategories,
        _addExpenseCategory = addExpenseCategory,
-       super(EntryFormState(occurredAt: (clock ?? DateTime.now)())) {
+       super(
+         EntryFormState(
+           occurredAt: (clock ?? DateTime.now)(),
+           kind: defaultKind,
+           categoryId: defaultKind == EntryKind.expense
+               ? ExpenseCategory.othersId
+               : null,
+         ),
+       ) {
     on<EntryFormStarted>(_onStarted);
     on<EntryFormDigitPressed>(_onDigitPressed);
     on<EntryFormDoubleZeroPressed>(_onDoubleZeroPressed);

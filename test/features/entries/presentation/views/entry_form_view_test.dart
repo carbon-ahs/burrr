@@ -117,6 +117,7 @@ void main() {
         deleteEntry: deleteEntry,
         getExpenseCategories: getExpenseCategories,
         addExpenseCategory: addExpenseCategory,
+        defaultKind: EntryKind.income,
         clock: () => fixedNow,
       );
     }
@@ -166,9 +167,9 @@ void main() {
       for (final amount in QuickAmountChips.amounts) {
         expect(find.text(AppStrings.quickAmountLabel(amount)), findsOneWidget);
       }
-      expect(find.text(AppStrings.saveEntry), findsOneWidget);
-      expect(find.text(AppStrings.updateEntry), findsNothing);
-      expect(find.text(AppStrings.deleteEntry), findsNothing);
+      expect(find.byTooltip(AppStrings.saveEntry), findsOneWidget);
+      expect(find.byTooltip(AppStrings.updateEntry), findsNothing);
+      expect(find.byTooltip(AppStrings.deleteEntry), findsNothing);
       expect(find.text(AppStrings.categoryLabel), findsNothing);
       expect(find.text(AppStrings.newCategory), findsNothing);
       expect(find.text(AppStrings.clear), findsNothing);
@@ -185,8 +186,26 @@ void main() {
       await tester.tap(find.text(AppStrings.quickAmountLabel(500)));
       verify(() => bloc.add(const EntryFormQuickAmountAdded(500))).called(1);
 
-      await tester.tap(find.text(AppStrings.saveEntry));
+      await tester.tap(find.byTooltip(AppStrings.saveEntry));
       verify(() => bloc.add(const EntryFormSubmitted())).called(1);
+    });
+
+    testWidgets('hides quick amount chips for an expense', (tester) async {
+      await pumpView(
+        tester,
+        EntryFormState(
+          occurredAt: fixedNow,
+          kind: EntryKind.expense,
+          categoryId: ExpenseCategory.othersId,
+          categories: [others, groceries],
+          categoryLoadStatus: EntryFormCategoryLoadStatus.loaded,
+        ),
+      );
+
+      for (final amount in QuickAmountChips.amounts) {
+        expect(find.text(AppStrings.quickAmountLabel(amount)), findsNothing);
+      }
+      expect(find.text(AppStrings.categoryLabel), findsOneWidget);
     });
 
     testWidgets('shows the clear action when the amount is positive', (
@@ -427,16 +446,16 @@ void main() {
 
       expect(find.text(AppStrings.editEntryTitle), findsOneWidget);
       expect(find.text(AppStrings.newEntryTitle), findsNothing);
-      expect(find.text(AppStrings.updateEntry), findsOneWidget);
-      expect(find.text(AppStrings.saveEntry), findsNothing);
-      expect(find.text(AppStrings.deleteEntry), findsOneWidget);
+      expect(find.byTooltip(AppStrings.updateEntry), findsOneWidget);
+      expect(find.byTooltip(AppStrings.saveEntry), findsNothing);
+      expect(find.byTooltip(AppStrings.deleteEntry), findsOneWidget);
       expect(find.text(MoneyFormatter.format(500)), findsOneWidget);
       final noteField = tester.widget<TextField>(find.byType(TextField));
       expect(noteField.controller!.text, 'weekly');
       expect(find.text('Groceries'), findsOneWidget);
       expect(find.text(AppStrings.paymentModeCard), findsOneWidget);
 
-      await tester.tap(find.text(AppStrings.updateEntry));
+      await tester.tap(find.byTooltip(AppStrings.updateEntry));
       verify(() => bloc.add(const EntryFormSubmitted())).called(1);
     });
 
@@ -458,7 +477,7 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text(AppStrings.deleteEntry));
+      await tester.tap(find.byTooltip(AppStrings.deleteEntry));
       await tester.pumpAndSettle();
 
       expect(find.text(AppStrings.deleteEntryConfirmTitle), findsOneWidget);
@@ -488,7 +507,7 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text(AppStrings.deleteEntry));
+      await tester.tap(find.byTooltip(AppStrings.deleteEntry));
       await tester.pumpAndSettle();
       await tester.tap(dialogButton(AppStrings.delete));
       await tester.pumpAndSettle();
@@ -508,7 +527,11 @@ void main() {
         settle: false,
       );
 
-      final saveButton = tester.widget<FilledButton>(find.byType(FilledButton));
+      final saveFinder = find.byWidgetPredicate(
+        (widget) =>
+            widget is IconButton && widget.tooltip == AppStrings.saveEntry,
+      );
+      final saveButton = tester.widget<IconButton>(saveFinder);
       expect(saveButton.onPressed, isNull);
       expect(find.text(AppStrings.saveEntry), findsNothing);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -532,17 +555,19 @@ void main() {
         settle: false,
       );
 
-      final updateButton = tester.widget<FilledButton>(
-        find.byType(FilledButton),
+      final updateFinder = find.byWidgetPredicate(
+        (widget) =>
+            widget is IconButton && widget.tooltip == AppStrings.updateEntry,
       );
+      final updateButton = tester.widget<IconButton>(updateFinder);
       expect(updateButton.onPressed, isNull);
-      expect(find.text(AppStrings.updateEntry), findsOneWidget);
 
-      final deleteButton = tester.widget<OutlinedButton>(
-        find.byWidgetPredicate((widget) => widget is OutlinedButton),
+      final deleteFinder = find.byWidgetPredicate(
+        (widget) =>
+            widget is IconButton && widget.tooltip == AppStrings.deleteEntry,
       );
+      final deleteButton = tester.widget<IconButton>(deleteFinder);
       expect(deleteButton.onPressed, isNull);
-      expect(find.text(AppStrings.deleteEntry), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
     });
 

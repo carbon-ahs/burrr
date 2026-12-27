@@ -1,3 +1,4 @@
+import 'package:burrr/core/constants/app_dimensions.dart';
 import 'package:burrr/core/constants/app_strings.dart';
 import 'package:burrr/core/constants/input_limits.dart';
 import 'package:burrr/core/utils/date_time_formatter.dart';
@@ -17,7 +18,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 /// Consumes [EntryFormBloc] and renders the add/edit entry form.
 class EntryFormView extends StatelessWidget {
-  const EntryFormView({super.key});
+  const EntryFormView({super.key, this.scrollController});
+
+  /// Attached to the form scroll view when the sheet is draggable.
+  final ScrollController? scrollController;
 
   @override
   Widget build(BuildContext context) {
@@ -39,19 +43,70 @@ class EntryFormView extends StatelessWidget {
             bottom: MediaQuery.viewInsetsOf(context).bottom,
           ),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            controller: scrollController,
+            physics: scrollController == null
+                ? null
+                : const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(
+              AppDimensions.spacingLG,
+              0,
+              AppDimensions.spacingLG,
+              AppDimensions.spacingMD,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  state.isEditing
-                      ? AppStrings.editEntryTitle
-                      : AppStrings.newEntryTitle,
-                  style: theme.textTheme.titleMedium,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        state.isEditing
+                            ? AppStrings.editEntryTitle
+                            : AppStrings.newEntryTitle,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                    if (state.isEditing) ...[
+                      IconButton(
+                        tooltip: AppStrings.deleteEntry,
+                        onPressed: isLocked
+                            ? null
+                            : () => _confirmDelete(context),
+                        icon: state.isDeleting
+                            ? const SizedBox(
+                                height: AppDimensions.busyIndicatorSize,
+                                width: AppDimensions.busyIndicatorSize,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.delete_outline),
+                      ),
+                      const SizedBox(width: AppDimensions.spacingXS),
+                    ],
+                    IconButton.filled(
+                      tooltip: state.isEditing
+                          ? AppStrings.updateEntry
+                          : AppStrings.saveEntry,
+                      onPressed: isLocked
+                          ? null
+                          : () => bloc.add(const EntryFormSubmitted()),
+                      icon: state.isSubmitting
+                          ? const SizedBox(
+                              height: AppDimensions.busyIndicatorSize,
+                              width: AppDimensions.busyIndicatorSize,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.check),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppDimensions.spacingSM),
                 SegmentedButton<EntryKind>(
+                  style: const ButtonStyle(
+                    visualDensity: VisualDensity.compact,
+                  ),
                   segments: const [
                     ButtonSegment(
                       value: EntryKind.income,
@@ -73,7 +128,7 @@ class EntryFormView extends StatelessWidget {
                           }
                         },
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppDimensions.spacingSM),
                 _AmountDisplay(
                   amount: state.amount,
                   showClear: state.amount > 0 && !isLocked,
@@ -81,7 +136,9 @@ class EntryFormView extends StatelessWidget {
                 ),
                 if (state.showAmountError)
                   Padding(
-                    padding: const EdgeInsets.only(top: 4),
+                    padding: const EdgeInsets.only(
+                      top: AppDimensions.spacingXS,
+                    ),
                     child: Text(
                       AppStrings.amountRequiredError,
                       style: TextStyle(color: theme.colorScheme.error),
@@ -89,20 +146,24 @@ class EntryFormView extends StatelessWidget {
                   ),
                 if (failure != null)
                   Padding(
-                    padding: const EdgeInsets.only(top: 4),
+                    padding: const EdgeInsets.only(
+                      top: AppDimensions.spacingXS,
+                    ),
                     child: Text(
                       failureMessage(failure),
                       style: TextStyle(color: theme.colorScheme.error),
                     ),
                   ),
-                const SizedBox(height: 12),
-                QuickAmountChips(
-                  enabled: !isLocked,
-                  onAmountSelected: (amount) =>
-                      bloc.add(EntryFormQuickAmountAdded(amount)),
-                ),
+                if (state.kind == EntryKind.income) ...[
+                  const SizedBox(height: AppDimensions.spacingSM),
+                  QuickAmountChips(
+                    enabled: !isLocked,
+                    onAmountSelected: (amount) =>
+                        bloc.add(EntryFormQuickAmountAdded(amount)),
+                  ),
+                ],
                 if (state.kind == EntryKind.expense) ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: AppDimensions.spacingSM),
                   _CategorySection(
                     state: state,
                     enabled: !isLocked,
@@ -113,10 +174,10 @@ class EntryFormView extends StatelessWidget {
                     onNewCategory: () => _openNewCategoryDialog(context),
                   ),
                 ],
-                const SizedBox(height: 12),
+                const SizedBox(height: AppDimensions.spacingSM),
                 Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
+                  spacing: AppDimensions.spacingMD,
+                  runSpacing: AppDimensions.spacingXS,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     ActionChip(
@@ -134,6 +195,7 @@ class EntryFormView extends StatelessWidget {
                     ),
                     DropdownButton<PaymentMode>(
                       value: state.paymentMode,
+                      isDense: true,
                       onChanged: isLocked
                           ? null
                           : (mode) {
@@ -151,13 +213,13 @@ class EntryFormView extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppDimensions.spacingSM),
                 _NoteField(
                   note: state.note,
                   enabled: !isLocked,
                   onChanged: (value) => bloc.add(EntryFormNoteChanged(value)),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppDimensions.spacingXS),
                 EntryKeypad(
                   enabled: !isLocked,
                   onDigitPressed: (digit) =>
@@ -167,37 +229,6 @@ class EntryFormView extends StatelessWidget {
                   onBackspacePressed: () =>
                       bloc.add(const EntryFormBackspacePressed()),
                 ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: isLocked
-                      ? null
-                      : () => bloc.add(const EntryFormSubmitted()),
-                  child: state.isSubmitting
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(
-                          state.isEditing
-                              ? AppStrings.updateEntry
-                              : AppStrings.saveEntry,
-                        ),
-                ),
-                if (state.isEditing) ...[
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: isLocked ? null : () => _confirmDelete(context),
-                    icon: state.isDeleting
-                        ? const SizedBox(
-                            height: 16,
-                            width: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.delete_outline),
-                    label: const Text(AppStrings.deleteEntry),
-                  ),
-                ],
               ],
             ),
           ),
@@ -345,25 +376,48 @@ class _CategorySection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DropdownButtonFormField<int>(
-          value: selectedId,
-          decoration: InputDecoration(
-            labelText: AppStrings.categoryLabel,
-            errorText: state.showCategoryError
-                ? AppStrings.chooseCategoryError
-                : null,
-          ),
-          items: [
-            for (final option in options.entries)
-              DropdownMenuItem(value: option.key, child: Text(option.value)),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: DropdownButtonFormField<int>(
+                value: selectedId,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: AppStrings.categoryLabel,
+                  errorText: state.showCategoryError
+                      ? AppStrings.chooseCategoryError
+                      : null,
+                ),
+                items: [
+                  for (final option in options.entries)
+                    DropdownMenuItem(
+                      value: option.key,
+                      child: Text(option.value),
+                    ),
+                ],
+                onChanged: enabled
+                    ? (value) {
+                        if (value != null) {
+                          onCategoryChanged(value);
+                        }
+                      }
+                    : null,
+              ),
+            ),
+            const SizedBox(width: AppDimensions.spacingSM),
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimensions.spacingSM,
+                ),
+              ),
+              onPressed: enabled ? onNewCategory : null,
+              icon: const Icon(Icons.add),
+              label: const Text(AppStrings.newCategory),
+            ),
           ],
-          onChanged: enabled
-              ? (value) {
-                  if (value != null) {
-                    onCategoryChanged(value);
-                  }
-                }
-              : null,
         ),
         if (state.categoryLoadStatus == EntryFormCategoryLoadStatus.failure)
           Row(
@@ -383,17 +437,9 @@ class _CategorySection extends StatelessWidget {
         if (state.categoryLoadStatus == EntryFormCategoryLoadStatus.loading &&
             state.categories.isEmpty)
           const Padding(
-            padding: EdgeInsets.only(top: 4),
+            padding: EdgeInsets.only(top: AppDimensions.spacingXS),
             child: LinearProgressIndicator(),
           ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            onPressed: enabled ? onNewCategory : null,
-            icon: const Icon(Icons.add),
-            label: const Text(AppStrings.newCategory),
-          ),
-        ),
       ],
     );
   }
@@ -450,6 +496,8 @@ class _NoteFieldState extends State<_NoteField> {
       decoration: const InputDecoration(
         labelText: AppStrings.noteLabel,
         hintText: AppStrings.noteHint,
+        isDense: true,
+        counterText: '',
       ),
     );
   }
@@ -475,11 +523,15 @@ class _AmountDisplay extends StatelessWidget {
             MoneyFormatter.format(amount),
             style: Theme.of(
               context,
-            ).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.bold),
+            ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
           ),
         ),
         if (showClear)
-          TextButton(onPressed: onClear, child: const Text(AppStrings.clear)),
+          TextButton(
+            style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+            onPressed: onClear,
+            child: const Text(AppStrings.clear),
+          ),
       ],
     );
   }

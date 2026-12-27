@@ -1,13 +1,17 @@
 import 'package:burrr/app/router/app_routes.dart';
 import 'package:burrr/core/constants/app_dimensions.dart';
 import 'package:burrr/core/constants/app_strings.dart';
+import 'package:burrr/features/settings/domain/entities/default_entry_kind.dart';
+import 'package:burrr/features/settings/presentation/bloc/default_entry_kind_cubit.dart';
+import 'package:burrr/features/settings/presentation/bloc/default_entry_kind_state.dart';
 import 'package:burrr/features/settings/presentation/bloc/theme_cubit.dart';
 import 'package:burrr/features/settings/presentation/bloc/theme_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-/// Lets the user switch between light and dark mode and open category settings.
+/// Lets the user switch between light and dark mode, pick the default entry
+/// type, and open category settings.
 class SettingsView extends StatelessWidget {
   const SettingsView({super.key});
 
@@ -42,6 +46,13 @@ class SettingsView extends StatelessWidget {
               ),
               const SizedBox(height: AppDimensions.spacingLG),
               Text(
+                AppStrings.entryFormSection,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppDimensions.spacingSM),
+              const _DefaultEntryKindCard(),
+              const SizedBox(height: AppDimensions.spacingLG),
+              Text(
                 AppStrings.expensesSection,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
@@ -60,6 +71,61 @@ class SettingsView extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+class _DefaultEntryKindCard extends StatelessWidget {
+  const _DefaultEntryKindCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return BlocBuilder<DefaultEntryKindCubit, DefaultEntryKindState>(
+      builder: (context, state) {
+        final cubit = context.read<DefaultEntryKindCubit>();
+        return Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.all(AppDimensions.spacingMD),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  AppStrings.defaultEntryKindLabel,
+                  style: theme.textTheme.titleSmall,
+                ),
+                const SizedBox(height: AppDimensions.spacingXS),
+                Text(
+                  AppStrings.defaultEntryKindSubtitle,
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: AppDimensions.spacingMD),
+                SegmentedButton<DefaultEntryKind>(
+                  segments: const [
+                    ButtonSegment(
+                      value: DefaultEntryKind.income,
+                      icon: Icon(Icons.south_west),
+                      label: Text(AppStrings.incomeLabel),
+                    ),
+                    ButtonSegment(
+                      value: DefaultEntryKind.expense,
+                      icon: Icon(Icons.north_east),
+                      label: Text(AppStrings.expenseLabel),
+                    ),
+                  ],
+                  selected: {state.kind},
+                  onSelectionChanged: (selection) {
+                    if (selection.isNotEmpty) {
+                      cubit.setDefaultKind(selection.first);
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

@@ -6,23 +6,28 @@ few taps, group expenses by category, then see income, expenses, and net at a gl
 
 > Status: core app implemented — dashboard (Income / Expenses / Net summary cards, two-line
 > income/expense chart, recent entries), add/edit/delete entries with income/expense categories,
-> category management, dark/light theme, and the Android quick-add widget. CSV export/import and
-> the dashboard range selector are still planned.
+> compact one-hand entry form, category management, dark/light theme, default entry type setting,
+> and the Android quick-add widget. CSV export/import and the dashboard range selector are still
+> planned.
 
 ## How it fits the doctor's day
 
 1. A patient is seen and pays the doctor, or the doctor records a practice expense.
 2. The doctor taps the **FAB** on the dashboard.
-3. A bottom sheet opens with a large amount display, an Income/Expense toggle, and a built-in
-   numeric keypad.
-   - Quick add chips (`+1000`, `+500`, `+200`, `+100`, `+50`, in BDT) add to the amount in one tap.
-   - Choosing **Expense** shows a category dropdown (defaults to `Others`) and a **New category**
-     action that opens a name dialog without leaving the form.
+3. A compact bottom sheet opens using the saved default entry type (Expense for a first-time
+   user; changeable in Settings → **Entry form**), with a large amount display, an
+   Income/Expense toggle, and a built-in numeric keypad.
+   - Quick add chips (`+1000`, `+500`, `+200`, `+100`, `+50`, in BDT) appear only for **Income**
+     and add to the amount in one tap.
+   - Choosing **Expense** hides the chips and shows a category dropdown (defaults to `Others`)
+     with a compact **New category** action that opens a name dialog without leaving the form.
+   - When the saved default is **Income**, the sheet opens at half height; dragging it up reveals
+     the keypad. An Expense-default sheet opens at its regular height.
    - Date/time defaults to now; payment mode defaults to Cash; a note is optional.
-4. The doctor taps **Save**. The entry is stored locally in SQLite.
+4. The doctor taps the top-right save (check) icon. The entry is stored locally in SQLite.
 5. The dashboard updates the summary cards, income/expense chart, and recent entries (signed
    amounts plus category names). Tapping any entry opens the same sheet prefilled for editing or
-   deletion.
+   deletion, with update and delete icon buttons in the top-right corner.
 
 ## MVP scope
 
@@ -37,8 +42,9 @@ few taps, group expenses by category, then see income, expenses, and net at a gl
   soft-deleted entries—cannot be deleted.
 - **Backup (planned):** CSV export and CSV import with versioning, validation, preview, and
   transactional commit.
-- **Settings:** Light / Dark theme switch persisted in `SharedPreferences`, plus the Expense
-  categories entry point; future data export/import entry points.
+- **Settings:** Light / Dark theme switch and default entry type (**Expense** by default,
+  selectable as Income or Expense) persisted in `SharedPreferences`, plus the Expense categories
+  entry point; future data export/import entry points.
 - **Out of scope for now:** accounts, billing/invoices, networking, analytics, localization.
 
 ### Decisions already made
@@ -48,6 +54,7 @@ few taps, group expenses by category, then see income, expenses, and net at a gl
 | App id / package | `burrr.ahsan.dpdns.org` (display name **Burrr**) |
 | Money | Whole Bangladeshi Taka stored as positive `int`; `kind` decides sign; displayed with `৳` |
 | Entry kinds | Income or Expense; expenses require a category, income never has one |
+| Default entry type | Expense for new entries; selectable as Income/Expense in Settings (in-app form only; home-screen quick-add widget unaffected). Income default opens the sheet at half height so dragging up reveals the keypad; quick-amount chips show only for income |
 | Expense categories | `Others` is seeded at id `1`, fixed/protected; categories in use cannot be deleted (including by soft-deleted entries) |
 | Payment modes | Cash, Card, Mobile banking; default is Cash |
 | Edit / delete | Edit writes only when a value changed (no-op save leaves `updated_at` and outbox untouched); delete is a soft delete + outbox row in one transaction |
@@ -115,7 +122,7 @@ lib/
     dashboard/                   # summary cards, two-line chart, recent entries
     home_widget/                 # Android quick-add widget bridge
     data_transfer/               # CSV export/import (planned)
-    settings/                    # theme and category settings UI
+    settings/                    # theme and default-entry preferences, Settings UI
 ```
 
 Each feature has `domain/`, `data/`, and `presentation/` folders as needed:

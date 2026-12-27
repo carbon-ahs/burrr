@@ -25,11 +25,17 @@ import 'package:burrr/features/home_widget/data/repositories/quick_add_widget_re
 import 'package:burrr/features/home_widget/domain/repositories/quick_add_widget_repository.dart';
 import 'package:burrr/features/home_widget/domain/usecases/add_quick_entry.dart';
 import 'package:burrr/features/home_widget/presentation/quick_add_widget_background_handler.dart';
+import 'package:burrr/features/settings/data/datasources/entry_defaults_local_data_source.dart';
 import 'package:burrr/features/settings/data/datasources/theme_local_data_source.dart';
+import 'package:burrr/features/settings/data/repositories/entry_defaults_repository_impl.dart';
 import 'package:burrr/features/settings/data/repositories/theme_repository_impl.dart';
+import 'package:burrr/features/settings/domain/repositories/entry_defaults_repository.dart';
 import 'package:burrr/features/settings/domain/repositories/theme_repository.dart';
+import 'package:burrr/features/settings/domain/usecases/get_default_entry_kind.dart';
 import 'package:burrr/features/settings/domain/usecases/get_theme_preference.dart';
+import 'package:burrr/features/settings/domain/usecases/set_default_entry_kind.dart';
 import 'package:burrr/features/settings/domain/usecases/set_theme_preference.dart';
+import 'package:burrr/features/settings/presentation/bloc/default_entry_kind_cubit.dart';
 import 'package:burrr/features/settings/presentation/bloc/theme_cubit.dart';
 import 'package:get_it/get_it.dart';
 import 'package:path/path.dart' as p;
@@ -161,6 +167,29 @@ Future<void> configureDependencies() async {
     () => ThemeCubit(
       getThemePreference: getIt<GetThemePreference>(),
       setThemePreference: getIt<SetThemePreference>(),
+    ),
+  );
+
+  getIt.registerLazySingleton<EntryDefaultsLocalDataSource>(
+    () => EntryDefaultsLocalDataSource(getIt<SharedPreferences>()),
+  );
+
+  getIt.registerLazySingleton<EntryDefaultsRepository>(
+    () => EntryDefaultsRepositoryImpl(getIt<EntryDefaultsLocalDataSource>()),
+  );
+
+  getIt.registerLazySingleton<GetDefaultEntryKind>(
+    () => GetDefaultEntryKind(getIt<EntryDefaultsRepository>()),
+  );
+
+  getIt.registerLazySingleton<SetDefaultEntryKind>(
+    () => SetDefaultEntryKind(getIt<EntryDefaultsRepository>()),
+  );
+
+  getIt.registerFactory<DefaultEntryKindCubit>(
+    () => DefaultEntryKindCubit(
+      getDefaultEntryKind: getIt<GetDefaultEntryKind>(),
+      setDefaultEntryKind: getIt<SetDefaultEntryKind>(),
     ),
   );
 }

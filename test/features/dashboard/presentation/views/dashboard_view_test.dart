@@ -266,8 +266,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text(AppStrings.editEntryTitle), findsOneWidget);
-      expect(find.text(AppStrings.updateEntry), findsOneWidget);
-      expect(find.text(AppStrings.deleteEntry), findsOneWidget);
+      expect(find.byTooltip(AppStrings.updateEntry), findsOneWidget);
+      expect(find.byTooltip(AppStrings.deleteEntry), findsOneWidget);
     });
 
     testWidgets('saving an edited entry reloads and shows Entry updated', (
@@ -295,7 +295,7 @@ void main() {
 
       await tester.tap(find.text(MoneyFormatter.formatExpense(500)));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(AppStrings.updateEntry));
+      await tester.tap(find.byTooltip(AppStrings.updateEntry));
       await tester.pumpAndSettle();
 
       verify(
@@ -330,7 +330,7 @@ void main() {
 
       await tester.tap(find.text(MoneyFormatter.formatExpense(500)));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(AppStrings.deleteEntry));
+      await tester.tap(find.byTooltip(AppStrings.deleteEntry));
       await tester.pumpAndSettle();
       expect(find.text(AppStrings.deleteEntryConfirmTitle), findsOneWidget);
 

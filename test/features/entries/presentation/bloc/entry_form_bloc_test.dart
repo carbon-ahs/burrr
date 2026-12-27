@@ -85,13 +85,14 @@ void main() {
       addExpenseCategory = _MockAddExpenseCategory();
     });
 
-    EntryFormBloc buildBloc() {
+    EntryFormBloc buildBloc({EntryKind defaultKind = EntryKind.income}) {
       return EntryFormBloc(
         addEntry: addEntry,
         updateEntry: updateEntry,
         deleteEntry: deleteEntry,
         getExpenseCategories: getExpenseCategories,
         addExpenseCategory: addExpenseCategory,
+        defaultKind: defaultKind,
         clock: () => fixedNow,
       );
     }
@@ -101,6 +102,20 @@ void main() {
       addTearDown(bloc.close);
 
       expect(bloc.state, EntryFormState(occurredAt: fixedNow));
+    });
+
+    test('starts with Others selected when the default kind is expense', () {
+      final bloc = buildBloc(defaultKind: EntryKind.expense);
+      addTearDown(bloc.close);
+
+      expect(
+        bloc.state,
+        EntryFormState(
+          occurredAt: fixedNow,
+          kind: EntryKind.expense,
+          categoryId: ExpenseCategory.othersId,
+        ),
+      );
     });
 
     group('EntryFormStarted', () {
@@ -116,6 +131,29 @@ void main() {
         expect: () => [
           EntryFormState(
             occurredAt: fixedNow,
+            categories: categories,
+            categoryLoadStatus: EntryFormCategoryLoadStatus.loaded,
+          ),
+        ],
+        verify: (_) {
+          verify(() => getExpenseCategories()).called(1);
+        },
+      );
+
+      blocTest<EntryFormBloc, EntryFormState>(
+        'keeps the default expense selection while loading categories',
+        setUp: () {
+          when(() => getExpenseCategories()).thenAnswer(
+            (_) async => Right<Failure, List<ExpenseCategory>>(categories),
+          );
+        },
+        build: () => buildBloc(defaultKind: EntryKind.expense),
+        act: (bloc) => bloc.add(const EntryFormStarted()),
+        expect: () => [
+          EntryFormState(
+            occurredAt: fixedNow,
+            kind: EntryKind.expense,
+            categoryId: ExpenseCategory.othersId,
             categories: categories,
             categoryLoadStatus: EntryFormCategoryLoadStatus.loaded,
           ),
@@ -338,9 +376,7 @@ void main() {
         ),
         build: buildBloc,
         act: (bloc) => bloc.add(const EntryFormKindChanged(EntryKind.income)),
-        expect: () => [
-          EntryFormState(occurredAt: fixedNow),
-        ],
+        expect: () => [EntryFormState(occurredAt: fixedNow)],
       );
 
       blocTest<EntryFormBloc, EntryFormState>(

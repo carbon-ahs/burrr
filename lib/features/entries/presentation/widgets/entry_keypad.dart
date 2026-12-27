@@ -1,3 +1,4 @@
+import 'package:burrr/core/constants/app_dimensions.dart';
 import 'package:burrr/core/constants/app_strings.dart';
 import 'package:flutter/material.dart';
 
@@ -80,7 +81,9 @@ class _KeypadButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextButton(
       onPressed: onPressed,
-      style: TextButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+      style: TextButton.styleFrom(
+        minimumSize: const Size.fromHeight(AppDimensions.keypadButtonHeight),
+      ),
       child: child,
     );
   }
