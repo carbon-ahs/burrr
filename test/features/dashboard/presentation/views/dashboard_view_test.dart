@@ -270,9 +270,7 @@ void main() {
       expect(find.byTooltip(AppStrings.deleteEntry), findsOneWidget);
     });
 
-    testWidgets('saving an edited entry reloads and shows Entry updated', (
-      tester,
-    ) async {
+    testWidgets('saving an edited entry shows Entry updated', (tester) async {
       when(
         () => updateEntry(
           original: expenseEntry,
@@ -309,13 +307,11 @@ void main() {
           note: 'weekly shop',
         ),
       ).called(1);
-      verify(() => bloc.add(const DashboardDataRequested())).called(1);
+      verifyNever(() => bloc.add(const DashboardDataRequested()));
       expect(find.text(AppStrings.entryUpdated), findsOneWidget);
     });
 
-    testWidgets('deleting an entry reloads and shows Entry deleted', (
-      tester,
-    ) async {
+    testWidgets('deleting an entry shows Entry deleted', (tester) async {
       when(
         () => deleteEntry(id: 'entry-2'),
       ).thenAnswer((_) async => const Right<Failure, Unit>(unit));
@@ -338,7 +334,7 @@ void main() {
       await tester.pumpAndSettle();
 
       verify(() => deleteEntry(id: 'entry-2')).called(1);
-      verify(() => bloc.add(const DashboardDataRequested())).called(1);
+      verifyNever(() => bloc.add(const DashboardDataRequested()));
       expect(find.text(AppStrings.entryDeleted), findsOneWidget);
     });
 

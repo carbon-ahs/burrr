@@ -98,12 +98,10 @@ class DashboardView extends StatelessWidget {
   }
 
   Future<void> _openEntryForm(BuildContext context, {MoneyEntry? entry}) async {
-    final bloc = context.read<DashboardBloc>();
     final result = await showEntryFormSheet(context, entry: entry);
     if (result == null || !context.mounted) {
       return;
     }
-    bloc.add(const DashboardDataRequested());
     final message = switch (result) {
       EntryFormResult.saved => AppStrings.entrySaved,
       EntryFormResult.updated => AppStrings.entryUpdated,

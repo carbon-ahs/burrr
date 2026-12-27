@@ -2,6 +2,8 @@
 
 > **Purpose:** Give a future coding agent enough context to continue the implementation, and provide the developer with a teaching note explaining the problem, the architectural decision, and the remaining work.
 >
+> **Status (updated):** Implemented and covered by automated tests. Both page blocs subscribe through `WatchEntryChanges` and reload on repository change notifications; the duplicate page-local reloads were removed; repository, use-case, bloc, and view tests were updated. The manual device checklist in §10 is still for the owner to run.
+>
 > **Project context:** Flutter app using `flutter_bloc`, Clean Architecture, GetIt, a local database, and GoRouter with `StatefulShellRoute.indexedStack`.
 
 ---
@@ -27,6 +29,8 @@ The database writes were succeeding. The issue was stale in-memory BLoC state.
 The app uses a `StatefulShellRoute.indexedStack`:
 
 ```dart
+// Abridged: the real router also includes the Settings branch and its
+// expense-categories sub-route.
 final GoRouter appRouter = GoRouter(
   initialLocation: AppRoutes.dashboard,
   routes: [
@@ -77,7 +81,7 @@ The app follows a feature-scoped BLoC approach:
 - Use cases depend on the `EntryRepository` abstraction.
 - GetIt provides dependencies.
 
-The existing All Entries page pattern was:
+The All Entries page pattern before the change was:
 
 ```dart
 class AllEntriesPage extends StatelessWidget {
@@ -95,6 +99,8 @@ class AllEntriesPage extends StatelessWidget {
   }
 }
 ```
+
+It now also receives `watchEntryChanges: getIt<WatchEntryChanges>()` (see §7.2).
 
 **Do not solve this by moving both page BLoCs into a global provider or by making one BLoC depend directly on the other.** The selected design keeps each BLoC responsible for its own state and uses a shared repository-level notification stream to tell interested BLoCs when entry data changes.
 
@@ -140,7 +146,7 @@ Future<EntryFormResult?> showEntryFormSheet(
 }
 ```
 
-Both page-level `_openEntryForm()` methods originally awaited the sheet and refreshed only the BLoC belonging to the calling page.
+Both page-level `_openEntryForm()` methods originally awaited the sheet and refreshed only the BLoC belonging to the calling page. The snippets below show that earlier behavior for reference; the manual `bloc.add(...)` refresh lines were removed once both blocs subscribed to the shared stream.
 
 Dashboard:
 
@@ -192,7 +198,7 @@ Future<void> _openEntryForm(
 }
 ```
 
-These methods are valid for local refresh but do not notify the inactive, retained branch. Once both BLoCs subscribe to the shared stream, remove the manual `bloc.add(...)` refresh lines to avoid duplicate reloads. Keep the result handling and SnackBars.
+These methods were valid for local refresh but did not notify the inactive, retained branch. Both BLoCs now subscribe to the shared stream, so the manual `bloc.add(...)` refresh lines have been removed from both views to avoid duplicate reloads. Result handling, the mounted check, and the SnackBars remain.
 
 ## 5. Chosen solution: repository change-notification stream
 
@@ -357,7 +363,7 @@ class WatchEntryChanges {
 }
 ```
 
-The planned GetIt registration is:
+The GetIt registration is:
 
 ```dart
 getIt.registerLazySingleton<WatchEntryChanges>(
@@ -365,7 +371,7 @@ getIt.registerLazySingleton<WatchEntryChanges>(
 );
 ```
 
-The user acknowledged the next step and then reported completing the Dashboard subscription changes. The exact source code for the use case and registration was not subsequently pasted for review, so the future agent should verify that these exist and compile rather than assume they are perfect.
+Verified in `lib/features/entries/domain/usecases/watch_entry_changes.dart` and `lib/core/di/injection.dart`; it resolves the same singleton `EntryRepository` used by the write use cases.
 
 ### 6.5 DashboardBloc subscription
 
@@ -403,15 +409,15 @@ Future<void> close() async {
 }
 ```
 
-The user has not pasted the resulting DashboardBloc for code review. Treat this as user-reported complete, not independently verified.
+Verified in `lib/features/dashboard/presentation/bloc/dashboard_bloc.dart` and `lib/features/dashboard/presentation/pages/dashboard_page.dart`; the implementation matches this intended pattern.
 
-## 7. Remaining implementation work
+## 7. Implementation work (completed)
 
-### 7.1 Finish AllEntriesBloc subscription
+### 7.1 AllEntriesBloc subscription
 
-This is the immediate next task.
+Completed: `AllEntriesBloc` accepts `WatchEntryChanges`, stores it, subscribes in the constructor, dispatches `AllEntriesDataRequested` on notifications, and cancels the subscription in `close()`.
 
-The original `AllEntriesBloc` has these dependencies and event handlers:
+The original `AllEntriesBloc` had these dependencies and event handlers:
 
 ```dart
 class AllEntriesBloc extends Bloc<AllEntriesEvent, AllEntriesState> {
@@ -436,7 +442,7 @@ class AllEntriesBloc extends Bloc<AllEntriesEvent, AllEntriesState> {
 }
 ```
 
-Update it to accept `WatchEntryChanges` and subscribe in the constructor:
+It was updated to accept `WatchEntryChanges` and subscribe in the constructor:
 
 ```dart
 import 'dart:async';
@@ -476,11 +482,11 @@ class AllEntriesBloc extends Bloc<AllEntriesEvent, AllEntriesState> {
 }
 ```
 
-Do not duplicate or rewrite the existing filter logic unnecessarily.
+The existing filter logic was left unchanged.
 
-### 7.2 Update AllEntriesPage GetIt construction
+### 7.2 AllEntriesPage GetIt construction
 
-Add the new dependency:
+Completed — the page passes the new dependency:
 
 ```dart
 return BlocProvider<AllEntriesBloc>(
@@ -493,11 +499,11 @@ return BlocProvider<AllEntriesBloc>(
 );
 ```
 
-Keep the initial `AllEntriesDataRequested`. The stream is a broadcast stream with no replay; it only sends future notifications. Initial page loading is still required.
+The initial `AllEntriesDataRequested` is kept. The stream is a broadcast stream with no replay; it only sends future notifications, so initial page loading is still required.
 
 ### 7.3 Remove redundant manual refreshes
 
-After both BLoCs are confirmed to subscribe successfully, remove the page-local refresh dispatch from each `_openEntryForm()`:
+Completed: the page-local refresh dispatches were removed from both `_openEntryForm()` methods (shown here as the removed lines):
 
 ```dart
 bloc.add(const DashboardDataRequested());
@@ -509,16 +515,14 @@ and:
 bloc.add(const AllEntriesDataRequested());
 ```
 
-Keep:
+Kept:
 
 - `await showEntryFormSheet(...)`
 - the mounted/result null checks
 - the success-message switch
 - the SnackBar
 
-The repository stream will notify both BLoCs, including the one not involved in opening the form.
-
-Do not remove the initial load events from `DashboardPage` or `AllEntriesPage`.
+The repository stream notifies both BLoCs, including the one not involved in opening the form. The initial load events in `DashboardPage` and `AllEntriesPage` remain in place.
 
 ## 8. Why the All Entries filters should survive a refresh
 
@@ -536,7 +540,7 @@ emit(
 );
 ```
 
-The current filter is `state.filter`, so an entry-change notification should reload the underlying entries and then reapply the currently selected filter. The filter-selection events and `_applyFilter` implementation should remain unchanged.
+The current filter is `state.filter`, so an entry-change notification reloads the underlying entries and then reapplies the currently selected filter. The filter-selection events and `_applyFilter` implementation remain unchanged.
 
 ## 9. Lifecycle and correctness notes
 
@@ -545,10 +549,10 @@ The current filter is `state.filter`, so an entry-change notification should rel
 3. **Each BLoC owns its subscription, not the controller.** When a page BLoC closes, cancel only that BLoC's `StreamSubscription`. Do not close the repository's controller from either BLoC.
 4. **The repository owns the controller.** Since it is an app-lifetime singleton, its controller normally lives for the app process lifetime. If the app has an explicit repository/application shutdown lifecycle, close it there—not when an individual page is disposed.
 5. **The stream has no replay.** A BLoC created after a change will not receive past notifications. Its normal initial `DataRequested` event must remain.
-6. **Duplicate refresh risk.** While both the stream subscription and the old page-level manual refresh calls are active, the initiating page can fetch twice. Remove the manual refresh dispatches after both subscribers are in place.
+6. **Duplicate refresh risk.** While both the stream subscription and the old page-level manual refresh calls were active, the initiating page could fetch twice. The manual refresh dispatches were removed after both subscribers were in place.
 7. **Do not directly connect the BLoCs to each other.** They should independently observe the repository-level signal.
 8. **Avoid unawaited stream-subscription leaks.** Verify each BLoC cancels its own subscription in `close()`.
-9. **Check the write paths.** This stream emits only when writes pass through `EntryRepositoryImpl.add/update/delete`. If another mechanism changes entries directly—such as a background sync pull, platform widget, or direct local data source call—it will not automatically publish this notification. Decide whether those paths should also go through the repository or publish an equivalent notification.
+9. **Check the write paths.** This stream emits only when writes pass through `EntryRepositoryImpl.add/update/delete` in the same isolate. A background sync pull or direct local data source call would bypass it. The quick-add home screen widget does go through `AddEntry → EntryRepositoryImpl`, but it runs in a headless background isolate with its own GetIt graph and therefore its own repository/controller, so its writes still do not notify a running app's page blocs. That known limitation is documented in `docs/features/quick-add-widget.md`; a future lifecycle-resume refresh or a cross-isolate signal would be needed. Also note that renaming an expense category does not emit an entry change notification, even though the dashboard's recent rows display the joined category name.
 10. **Check mutation atomicity and sync outbox behaviour.** Existing repository methods call the local data source, which is responsible for the actual entry write and outbox recording. Keep the notification after the full operation has succeeded; do not move it before the awaited write.
 
 ## 10. Verification and test plan
@@ -569,13 +573,15 @@ After completing the AllEntriesBloc subscription and removing duplicate manual r
 | Cancel/dismiss the entry form | Either | No data refresh and no success SnackBar |
 | Force a write failure | Either | No change notification and no false refresh |
 
-Also consider a repository unit test proving that:
+Automated tests added:
 
-- `watchChanges()` can be listened to by two subscribers.
-- Successful `add`, `update`, and `delete` each emit one notification.
-- A failed write emits no notification.
+- `test/features/entries/data/repositories/entry_repository_impl_test.dart` — `watchChanges()` supports multiple listeners; successful `add`, `update`, and `delete` each emit one notification; the notification waits for the write to finish; a failed write emits nothing.
+- `test/features/entries/domain/usecases/watch_entry_changes_test.dart` — forwards the repository change stream.
+- `test/features/dashboard/presentation/bloc/dashboard_bloc_test.dart` — a repository change triggers a reload; closing the bloc cancels its subscription (using `blocTest` + `mocktail` with a broadcast `StreamController`).
+- `test/features/entries/presentation/bloc/all_entries_bloc_test.dart` — a repository change reloads and keeps the active filter; closing cancels the subscription.
+- `test/features/dashboard/presentation/views/dashboard_view_test.dart` and `test/features/entries/presentation/views/all_entries_view_test.dart` — update/delete show snackbars without manually dispatching a data-request event.
 
-Consider BLoC tests proving that a stream notification causes the corresponding existing request event/data reload, and that closing a BLoC cancels its subscription.
+All automated tests pass and `fvm flutter analyze` is clean. The manual device matrix above has not been run in this pass.
 
 ## 11. Teaching notes: concepts to understand
 
@@ -599,19 +605,18 @@ The repository is already the abstraction through which the app reads and writes
 
 A `StreamSubscription` is a resource. The BLoC that creates it must cancel it in `close()`. The stream controller has a different owner—the singleton repository—so a page BLoC must not close the shared controller.
 
-## 12. Instructions for the next coding agent
+## 12. Follow-up notes
 
-Continue from the existing project code. Do not regenerate the architecture or replace working implementations.
+The implementation steps from the original handoff are complete:
 
-1. Inspect the actual `EntryRepository` and `EntryRepositoryImpl` files to verify the stream contract, `dart:async` import, and notification placement.
-2. Verify that `WatchEntryChanges` and its GetIt registration exist and resolve the same `EntryRepository` singleton.
-3. Review the user's updated `DashboardBloc` and `DashboardPage` wiring; it was reported complete but was not pasted for verification.
-4. Implement the matching subscription in `AllEntriesBloc`, including subscription cancellation in `close()`.
-5. Pass `getIt<WatchEntryChanges>()` in `AllEntriesPage` while retaining the initial load event.
-6. Remove only the now-redundant page-local refresh dispatches from the two `_openEntryForm()` methods. Preserve result handling and SnackBars.
-7. Run formatter, analyzer, relevant tests, and the manual verification matrix above.
-8. Inspect all other entry-writing paths, especially background sync and platform/widget integrations, to determine whether they bypass `EntryRepositoryImpl.add/update/delete`.
-9. Report exactly what was verified and what remains untested. Do not claim the issue is fixed until both retained branches are tested in the running app.
+1. `EntryRepository.watchChanges()` and the notification placement in `EntryRepositoryImpl` are verified.
+2. `WatchEntryChanges` and its GetIt registration exist and share the singleton `EntryRepository`.
+3. `DashboardBloc` / `DashboardPage` wiring is verified.
+4. `AllEntriesBloc` subscribes and cancels its subscription in `close()`.
+5. `AllEntriesPage` passes `WatchEntryChanges` and keeps its initial `AllEntriesDataRequested`.
+6. The duplicate page-local refresh dispatches were removed from both views while preserving result handling and SnackBars.
+7. Formatter, analyzer, and all automated tests were run; the manual device matrix in §10 is still for the owner to run.
+8. Other entry-writing paths were reviewed: the quick-add widget writes through the repository but in a separate background isolate, so it remains outside this in-process stream (see `docs/features/quick-add-widget.md`).
 
 **Important collaboration preference:** The developer prefers step-by-step teaching, wants to understand the reason for each change, and does not want large unreviewed code dumps. Explain the next small change, ask for or inspect the relevant existing code, and avoid rewriting unrelated parts. The developer prefers KISS and architecture that can be clearly justified in code review.
 
@@ -621,15 +626,16 @@ Continue from the existing project code. Do not regenerate the architecture or r
 
 | Item | Status |
 |---|---|
-| Root cause identified: retained `StatefulShellRoute.indexedStack` branches | Confirmed from supplied router code |
-| Shared `EntryRepository` lazy singleton | Confirmed from supplied GetIt registrations |
-| `EntryRepository.watchChanges()` contract | Supplied by user |
-| Broadcast controller and notifications after add/update/delete | Supplied by user |
-| `WatchEntryChanges` use-case design | Agreed; actual file/registration should be verified |
-| DashboardBloc subscription and wiring | User reported complete; code not reviewed |
-| AllEntriesBloc subscription and wiring | **Pending / not confirmed** |
-| Remove duplicate manual page refresh dispatches | **Pending** |
-| Tests and runtime verification | **Pending** |
-| Other entry-writing paths reviewed | **Pending** |
+| Root cause identified: retained `StatefulShellRoute.indexedStack` branches | Confirmed from router code |
+| Shared `EntryRepository` lazy singleton | Confirmed |
+| `EntryRepository.watchChanges()` contract | Implemented |
+| Broadcast controller and notifications after add/update/delete | Implemented and tested |
+| `WatchEntryChanges` use case and GetIt registration | Implemented and tested |
+| DashboardBloc subscription and wiring | Implemented and tested |
+| AllEntriesBloc subscription and wiring | Implemented and tested |
+| Remove duplicate manual page refresh dispatches | Done; view tests updated |
+| Automated tests | Added/updated; `fvm flutter analyze` clean, `fvm flutter test` green |
+| Manual device verification | **Pending (owner)** |
+| Other entry-writing paths reviewed | Reviewed; quick-add widget isolated background write remains a documented limitation |
 
-**The implementation is not yet verified end-to-end.** The immediate next step is to finish and review the AllEntriesBloc subscription.
+The in-app synchronization fix is implemented and verified by automated tests. Manual testing on a device (including both retained branches) is the remaining verification step.

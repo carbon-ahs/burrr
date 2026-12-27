@@ -1,4 +1,3 @@
-import 'package:burrr/core/constants/app_strings.dart';
 import 'package:burrr/core/utils/date_time_formatter.dart';
 import 'package:burrr/core/utils/money_formatter.dart';
 import 'package:burrr/features/entries/domain/entities/money_entry.dart';
@@ -15,8 +14,6 @@ class EntryPaymentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final note = entry.note;
-    final categoryName = entry.categoryName;
     final amountColor = entry.isExpense
         ? theme.colorScheme.error
         : theme.colorScheme.primary;
@@ -66,14 +63,6 @@ class EntryPaymentTile extends StatelessWidget {
       PaymentMode.cash => Icons.payments_outlined,
       PaymentMode.card => Icons.credit_card,
       PaymentMode.mobileBanking => Icons.phone_android,
-    };
-  }
-
-  String _paymentModeLabel(PaymentMode mode) {
-    return switch (mode) {
-      PaymentMode.cash => AppStrings.paymentModeCash,
-      PaymentMode.card => AppStrings.paymentModeCard,
-      PaymentMode.mobileBanking => AppStrings.paymentModeMobileBanking,
     };
   }
 }

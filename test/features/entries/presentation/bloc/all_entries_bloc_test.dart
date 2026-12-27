@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:burrr/core/error/failures.dart';
 import 'package:burrr/features/entries/domain/entities/entry_filter.dart';
@@ -6,6 +8,7 @@ import 'package:burrr/features/entries/domain/entities/money_entry.dart';
 import 'package:burrr/features/entries/domain/entities/payment_mode.dart';
 import 'package:burrr/features/entries/domain/usecases/filter_entries.dart';
 import 'package:burrr/features/entries/domain/usecases/get_all_entries.dart';
+import 'package:burrr/features/entries/domain/usecases/watch_entry_changes.dart';
 import 'package:burrr/features/entries/presentation/bloc/all_entries_bloc.dart';
 import 'package:burrr/features/entries/presentation/bloc/all_entries_event.dart';
 import 'package:burrr/features/entries/presentation/bloc/all_entries_state.dart';
@@ -14,6 +17,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockGetAllEntries extends Mock implements GetAllEntries {}
+
+class _MockWatchEntryChanges extends Mock implements WatchEntryChanges {}
 
 void main() {
   group(AllEntriesBloc, () {
@@ -37,17 +42,29 @@ void main() {
     );
     final entries = [incomeEntry, expenseEntry];
     late _MockGetAllEntries getAllEntries;
+    late _MockWatchEntryChanges watchEntryChanges;
+    late StreamController<void> changesController;
 
     setUp(() {
       getAllEntries = _MockGetAllEntries();
       when(
         () => getAllEntries(),
       ).thenAnswer((_) async => Right<Failure, List<MoneyEntry>>(entries));
+      watchEntryChanges = _MockWatchEntryChanges();
+      changesController = StreamController<void>.broadcast();
+      when(
+        () => watchEntryChanges(),
+      ).thenAnswer((_) => changesController.stream);
+    });
+
+    tearDown(() async {
+      await changesController.close();
     });
 
     AllEntriesBloc buildBloc() => AllEntriesBloc(
       getAllEntries: getAllEntries,
       filterEntries: const FilterEntries(),
+      watchEntryChanges: watchEntryChanges,
     );
 
     group(AllEntriesDataRequested, () {
@@ -241,5 +258,53 @@ void main() {
         verify(() => getAllEntries()).called(2);
       },
     );
+
+    group('entry changes', () {
+      blocTest<AllEntriesBloc, AllEntriesState>(
+        'reloads and keeps the active filter when the repository reports a change',
+        build: buildBloc,
+        act: (bloc) async {
+          bloc.add(const AllEntriesDataRequested());
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(const AllEntriesKindFilterChanged(EntryKind.expense));
+          await Future<void>.delayed(Duration.zero);
+          changesController.add(null);
+          await Future<void>.delayed(Duration.zero);
+        },
+        expect: () => [
+          const AllEntriesState(status: AllEntriesStatus.loading),
+          AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+          AllEntriesState(
+            status: AllEntriesStatus.success,
+            entries: [expenseEntry],
+            filter: const EntryFilter(kind: EntryKind.expense),
+          ),
+          AllEntriesState(
+            status: AllEntriesStatus.loading,
+            entries: [expenseEntry],
+            filter: const EntryFilter(kind: EntryKind.expense),
+          ),
+          AllEntriesState(
+            status: AllEntriesStatus.success,
+            entries: [expenseEntry],
+            filter: const EntryFilter(kind: EntryKind.expense),
+          ),
+        ],
+        verify: (_) {
+          verify(() => getAllEntries()).called(2);
+        },
+      );
+
+      blocTest<AllEntriesBloc, AllEntriesState>(
+        'cancels its change subscription when closed',
+        build: buildBloc,
+        act: (_) {
+          expect(changesController.hasListener, isTrue);
+        },
+        verify: (_) {
+          expect(changesController.hasListener, isFalse);
+        },
+      );
+    });
   });
 }

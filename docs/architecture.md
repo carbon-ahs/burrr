@@ -202,6 +202,8 @@ Forbidden:
     calling the repository), otherwise refreshes `updatedAt` from the injected clock and updates.
   - `DeleteEntry` — soft-deletes an entry using the injected clock.
   - `GetRecentEntries` / `GetAllEntries` — latest `limit` active entries / every active entry.
+  - `WatchEntryChanges` — exposes the `EntryRepository.watchChanges()` invalidation stream so
+    page blocs can reload after entry writes without depending on each other.
   - `GetExpenseCategories` / `AddExpenseCategory` / `RenameExpenseCategory` /
     `DeleteExpenseCategory` — category list/add/rename/delete; add and rename trim and validate
     names (non-empty, max 40), then pass the injected clock.
@@ -223,6 +225,13 @@ Forbidden:
 - **Repository implementations** extend `BaseRepository`, accept data sources, call
   `execute(...)`, validate input where appropriate, and translate exceptions (including
   `CategoryInUseException` and `EntryNotFoundException`) into domain failures/results.
+  `EntryRepositoryImpl` also owns a broadcast `StreamController<void>` and emits one change
+  notification after each successful `add`, `update`, or `delete`; nothing is emitted when a
+  write fails, and the notification is never moved before the awaited write. The stream carries
+  no payload — it is an invalidation signal for the page blocs, which then reload through their
+  existing read use cases. Because the repository is a lazy singleton, every in-process use case
+  shares the same controller. Writes from a separate isolate (for example the quick-add home
+  screen widget) use their own repository instance and therefore do not publish to this stream.
 - File-based features (CSV import/export) wrap `dart:io`/plugin calls in dedicated services
   that can be faked in tests.
 
@@ -281,9 +290,16 @@ navigation bar (`AppShellPage`) and three branches:
 | `/settings/import` | CSV import preview and confirmation |
 
 Entry creation is designed as a draggable bottom sheet opened from the FAB on the dashboard.
-Navigation returns a result (for example "entry saved") so the underlying screen can refresh.
-The bottom navigation shell and Settings screen are described in
-`docs/features/bottom-navigation.md` and `docs/features/settings.md`.
+The sheet pops with a result (for example `EntryFormResult.saved`) so the calling view can show
+the confirmation snackbar. Refreshing data is decoupled from navigation: the singleton
+`EntryRepository` publishes a change notification on its broadcast stream after each successful
+write, and both `DashboardBloc` and `AllEntriesBloc` subscribe through `WatchEntryChanges` and
+dispatch their own data-request event. This matters with `StatefulShellRoute.indexedStack`,
+because retained branches (and their blocs) stay alive while another tab is visible; the shared
+stream updates both branches without creating a bloc-to-bloc dependency. Each bloc cancels only
+its own subscription in `close()`. The stream is in-process and non-replaying, so pages still
+dispatch their initial load event. The bottom navigation shell and Settings screen are described
+in `docs/features/bottom-navigation.md` and `docs/features/settings.md`.
 
 ### Strings
 
@@ -375,7 +391,10 @@ The MVP has no networking. The design leaves a clean seam:
 
 - Server-assignable identity: UUID primary keys.
 - Deletion propagation: soft deletes with timestamps.
-- Change tracking: `sync_outbox` rows written transactionally on every local mutation.
+- Change tracking: `sync_outbox` rows written transactionally on every local mutation. The
+  in-process `EntryRepository.watchChanges()` stream is separate and only notifies same-isolate
+  page blocs; a future background sync pull must publish an equivalent notification (or go
+  through the repository) if open screens should refresh.
 - Conflict resolution later based on `updated_at` (last write wins) with server-side rules.
 - Data access already goes through repository contracts, so a remote data source can be added
   without touching domain or presentation.
@@ -398,8 +417,8 @@ Every Bloc/Cubit follows the installed bloc skill in `.agents/skills/bloc`.
   enum plus `copyWith` when previous data persists during loading/submission. All states and
   events extend `Equatable`.
 - `emit` only inside the handler or cubit method that owns the operation.
-- No bloc-to-bloc dependencies. Screens communicate via returned navigation results or shared
-  repositories.
+- No bloc-to-bloc dependencies. Screens communicate via returned navigation results, shared
+  repositories, or repository-level change streams observed independently by each bloc.
 - Use `blocTest()` from `bloc_test` with `mocktail` for all bloc/cubit tests.
 - Catch failures from use cases inside the bloc, report them with `addError` when useful, and
   emit a failure state carrying a `Failure` (or an error kind) that the View maps to strings.
@@ -409,8 +428,8 @@ Every Bloc/Cubit follows the installed bloc skill in `.agents/skills/bloc`.
 | Unit | Type | Responsibility |
 | --- | --- | --- |
 | `EntryFormBloc` | Bloc | Amount entry via keypad/chips, optional date-time, payment mode, note, validation, create/update/delete submission. |
-| `DashboardBloc` | Bloc | Loads the last-7-days daily income series and the 3 most recent payments; refreshes after a save. Range selector and summaries are future additions. |
-| `AllEntriesBloc` | Bloc | Loads every active payment for the `/entries` screen, keeps the loaded rows in memory, and filters them by kind and inclusive local date range. |
+| `DashboardBloc` | Bloc | Loads the last-7-days daily income series and the 3 most recent payments; subscribes to `WatchEntryChanges` and reloads whenever the repository reports an entry change. Range selector and summaries are future additions. |
+| `AllEntriesBloc` | Bloc | Loads every active payment for the `/entries` screen, keeps the loaded rows in memory, filters them by kind and inclusive local date range, and reloads (keeping the active filter) when `WatchEntryChanges` reports an entry change. |
 | `ImportExportBloc` (or `BackupBloc`) | Bloc | Export creation/sharing and CSV import file selection → preview → commit flow. |
 | `ThemeCubit` | Cubit | Implemented. Current `ThemeState`; loads from and persists to `SharedPreferences` through `ThemeRepository` and use cases. Provided above `MaterialApp.router`. |
 | `DefaultEntryKindCubit` | Cubit | Implemented. Current `DefaultEntryKindState` (default Expense); loads from and persists to `SharedPreferences` through `EntryDefaultsRepository` and use cases. Created per Settings screen from a `get_it` factory. |
@@ -454,7 +473,8 @@ unit-tested without widgets.
   empty days are zero, the axis uses compact Taka labels, and tapping a point shows a tooltip.
 - **Recent payments** list of the 3 newest active entries (amount, note, payment mode, time)
   with a **See all** button that navigates to `/entries`.
-- Refreshes after an entry is created and shows the saved confirmation.
+- Refreshes automatically after an entry is created, updated, or deleted through the shared
+  repository change stream, and shows the saved/updated/deleted confirmation snackbar.
 - Planned extensions: range selector with previous/next navigation and custom range, summary
   totals and per-day average, per-day grouped list, and tapping an entry to edit. The repository
   already exposes `getInRange`, `getRecent`, and `getAll` through use cases.

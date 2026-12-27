@@ -93,12 +93,10 @@ class AllEntriesView extends StatelessWidget {
   }
 
   Future<void> _openEntryForm(BuildContext context, MoneyEntry entry) async {
-    final bloc = context.read<AllEntriesBloc>();
     final result = await showEntryFormSheet(context, entry: entry);
     if (result == null || !context.mounted) {
       return;
     }
-    bloc.add(const AllEntriesDataRequested());
     final message = switch (result) {
       EntryFormResult.saved => AppStrings.entrySaved,
       EntryFormResult.updated => AppStrings.entryUpdated,

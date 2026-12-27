@@ -129,24 +129,26 @@ void main() {
       }
     }
 
-    testWidgets(
-      'renders every entry with signed amounts, category, note, and mode',
-      (tester) async {
-        await pumpView(
-          tester,
-          AllEntriesState(status: AllEntriesStatus.success, entries: entries),
-        );
+    testWidgets('renders every entry with signed amounts and dates', (
+      tester,
+    ) async {
+      await pumpView(
+        tester,
+        AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+      );
 
-        expect(find.text(AppStrings.allEntriesTitle), findsOneWidget);
-        expect(find.text(MoneyFormatter.formatIncome(2500)), findsOneWidget);
-        expect(find.text(MoneyFormatter.formatExpense(500)), findsOneWidget);
-        expect(find.text('Groceries'), findsOneWidget);
-        expect(find.text('consultation'), findsOneWidget);
-        expect(find.text('weekly shop'), findsOneWidget);
-        expect(find.text(AppStrings.paymentModeMobileBanking), findsOneWidget);
-        expect(find.text(AppStrings.paymentModeCash), findsOneWidget);
-      },
-    );
+      expect(find.text(AppStrings.allEntriesTitle), findsOneWidget);
+      expect(find.text(MoneyFormatter.formatIncome(2500)), findsOneWidget);
+      expect(find.text(MoneyFormatter.formatExpense(500)), findsOneWidget);
+      expect(
+        find.text(DateTimeFormatter.shortDateTime(entries[0].occurredAt)),
+        findsOneWidget,
+      );
+      expect(
+        find.text(DateTimeFormatter.shortDateTime(entries[1].occurredAt)),
+        findsOneWidget,
+      );
+    });
 
     testWidgets('shows the rotating logo loader while loading', (tester) async {
       await pumpView(
@@ -334,9 +336,7 @@ void main() {
       expect(find.text(MoneyFormatter.format(500)), findsOneWidget);
     });
 
-    testWidgets('saving an edited entry reloads and shows Entry updated', (
-      tester,
-    ) async {
+    testWidgets('saving an edited entry shows Entry updated', (tester) async {
       when(
         () => updateEntry(
           original: expenseEntry,
@@ -369,13 +369,11 @@ void main() {
           note: 'weekly shop',
         ),
       ).called(1);
-      verify(() => bloc.add(const AllEntriesDataRequested())).called(1);
+      verifyNever(() => bloc.add(const AllEntriesDataRequested()));
       expect(find.text(AppStrings.entryUpdated), findsOneWidget);
     });
 
-    testWidgets('deleting an entry reloads and shows Entry deleted', (
-      tester,
-    ) async {
+    testWidgets('deleting an entry shows Entry deleted', (tester) async {
       when(
         () => deleteEntry(id: 'entry-2'),
       ).thenAnswer((_) async => const Right<Failure, Unit>(unit));
@@ -394,7 +392,7 @@ void main() {
       await tester.pumpAndSettle();
 
       verify(() => deleteEntry(id: 'entry-2')).called(1);
-      verify(() => bloc.add(const AllEntriesDataRequested())).called(1);
+      verifyNever(() => bloc.add(const AllEntriesDataRequested()));
       expect(find.text(AppStrings.entryDeleted), findsOneWidget);
     });
 

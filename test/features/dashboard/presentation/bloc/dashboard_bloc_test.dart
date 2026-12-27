@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:burrr/core/error/failures.dart';
 import 'package:burrr/features/dashboard/domain/entities/daily_summary.dart';
@@ -10,6 +12,7 @@ import 'package:burrr/features/entries/domain/entities/entry_kind.dart';
 import 'package:burrr/features/entries/domain/entities/money_entry.dart';
 import 'package:burrr/features/entries/domain/entities/payment_mode.dart';
 import 'package:burrr/features/entries/domain/usecases/get_recent_entries.dart';
+import 'package:burrr/features/entries/domain/usecases/watch_entry_changes.dart';
 import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -18,6 +21,8 @@ class _MockGetLastSevenDaysSummary extends Mock
     implements GetLastSevenDaysSummary {}
 
 class _MockGetRecentEntries extends Mock implements GetRecentEntries {}
+
+class _MockWatchEntryChanges extends Mock implements WatchEntryChanges {}
 
 void main() {
   group(DashboardBloc, () {
@@ -52,16 +57,28 @@ void main() {
     );
     late _MockGetLastSevenDaysSummary getLastSevenDaysSummary;
     late _MockGetRecentEntries getRecentEntries;
+    late _MockWatchEntryChanges watchEntryChanges;
+    late StreamController<void> changesController;
 
     setUp(() {
       getLastSevenDaysSummary = _MockGetLastSevenDaysSummary();
       getRecentEntries = _MockGetRecentEntries();
+      watchEntryChanges = _MockWatchEntryChanges();
+      changesController = StreamController<void>.broadcast();
+      when(
+        () => watchEntryChanges(),
+      ).thenAnswer((_) => changesController.stream);
+    });
+
+    tearDown(() async {
+      await changesController.close();
     });
 
     DashboardBloc buildBloc() {
       return DashboardBloc(
         getLastSevenDaysSummary: getLastSevenDaysSummary,
         getRecentEntries: getRecentEntries,
+        watchEntryChanges: watchEntryChanges,
       );
     }
 
@@ -168,6 +185,48 @@ void main() {
             recentEntries: [entry, expense],
           ),
         ],
+      );
+    });
+
+    group('entry changes', () {
+      blocTest<DashboardBloc, DashboardState>(
+        'reloads when the repository reports a change',
+        setUp: () {
+          when(
+            () => getLastSevenDaysSummary(),
+          ).thenAnswer((_) async => Right<Failure, WeeklySummary>(summary));
+          when(
+            () => getRecentEntries(limit: 3),
+          ).thenAnswer((_) async => Right<Failure, List<MoneyEntry>>([entry]));
+        },
+        build: buildBloc,
+        act: (bloc) async {
+          changesController.add(null);
+          await Future<void>.delayed(Duration.zero);
+        },
+        expect: () => [
+          const DashboardState(status: DashboardStatus.loading),
+          DashboardState(
+            status: DashboardStatus.success,
+            summary: summary,
+            recentEntries: [entry],
+          ),
+        ],
+        verify: (_) {
+          verify(() => getLastSevenDaysSummary()).called(1);
+          verify(() => getRecentEntries(limit: 3)).called(1);
+        },
+      );
+
+      blocTest<DashboardBloc, DashboardState>(
+        'cancels its change subscription when closed',
+        build: buildBloc,
+        act: (_) {
+          expect(changesController.hasListener, isTrue);
+        },
+        verify: (_) {
+          expect(changesController.hasListener, isFalse);
+        },
       );
     });
   });

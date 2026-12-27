@@ -16,8 +16,7 @@ range.
    - a **Date range** filter chip with a calendar icon;
    - a **Clear filters** button that appears only when at least one filter is active.
 4. The list below shows the matching entries, newest first. Each row is the shared
-   `EntryPaymentTile` with signed amount, category name (for expenses), note, payment mode,
-   and date/time.
+   `EntryPaymentTile` with the signed amount and date/time.
 5. Tapping **Date range** opens the Material date range picker. Choosing a range and tapping
    **Apply** updates the chip to show the selected dates (for example
    `25 Dec 2026 – 27 Dec 2026`) and filters the list.
@@ -26,8 +25,10 @@ range.
 7. If no entries exist at all, the screen shows **No entries yet**. If entries exist but the
    active filters hide every one, it shows **No entries match these filters**.
 8. Tapping an entry opens the edit sheet prefilled with that entry. Saving, updating, or
-   deleting reloads the list, keeps the active filters, and shows the usual confirmation
-   snackbar. Dismissing the sheet does nothing.
+   deleting writes through the shared entry repository, which announces the change on a
+   broadcast stream. Both this list and the dashboard reload automatically; the active filters
+   stay selected, and the usual confirmation snackbar appears. Dismissing the sheet does not
+   write anything or show a snackbar.
 9. If the first load fails, the screen shows the mapped error message and a **Retry** button.
 
 ---
@@ -36,16 +37,19 @@ range.
 
 | File | Role |
 | --- | --- |
-| `lib/features/entries/presentation/pages/all_entries_page.dart` | Creates `AllEntriesBloc` with `GetAllEntries` and `FilterEntries` from `get_it`, then dispatches `AllEntriesDataRequested`. |
-| `lib/features/entries/presentation/views/all_entries_view.dart` | Shows the `RotatingLogo` loader, error/retry view, filter bar, empty states, and the entry list. Opens the edit sheet and reloads on a non-null result. |
+| `lib/features/entries/presentation/pages/all_entries_page.dart` | Creates `AllEntriesBloc` with `GetAllEntries`, `FilterEntries`, and `WatchEntryChanges` from `get_it`, then dispatches `AllEntriesDataRequested` for the first load. |
+| `lib/features/entries/presentation/views/all_entries_view.dart` | Shows the `RotatingLogo` loader, error/retry view, filter bar, empty states, and the entry list. Opens the edit sheet and shows the confirmation snackbar on a non-null result; it does not dispatch its own reload. |
 | `lib/features/entries/presentation/widgets/entries_filter_bar.dart` | Kind choice chips, date-range filter chip, date range picker, and the conditional **Clear filters** button. Emits callbacks only; no filtering logic. |
-| `lib/features/entries/presentation/bloc/all_entries_bloc.dart` | Loads all active entries, caches them, and re-applies the active `EntryFilter` after every load or filter change. |
+| `lib/features/entries/presentation/bloc/all_entries_bloc.dart` | Loads all active entries, caches them, and re-applies the active `EntryFilter` after every load or filter change. Subscribes to `WatchEntryChanges` and dispatches `AllEntriesDataRequested` when the repository reports a change; cancels the subscription in `close()`. |
 | `lib/features/entries/presentation/bloc/all_entries_event.dart` | Sealed events: `AllEntriesDataRequested`, `AllEntriesKindFilterChanged`, `AllEntriesDateRangeFilterChanged`, `AllEntriesFiltersCleared`. |
 | `lib/features/entries/presentation/bloc/all_entries_state.dart` | Single state class with `status`, the visible filtered `entries`, the active `filter`, and optional `failure`. |
 | `lib/features/entries/domain/entities/entry_filter.dart` | Value object for the filter: nullable `kind`, inclusive `startDate` / `endDate`, `isActive`, `hasDateRange`, and immutable `withKind` / `withDateRange` helpers. |
 | `lib/features/entries/domain/usecases/filter_entries.dart` | Pure use case that filters entries by kind and inclusive local calendar dates while preserving order. |
 | `lib/features/entries/domain/usecases/get_all_entries.dart` | Loads every active entry through `EntryRepository.getAll()`. |
-| `lib/core/di/injection.dart` | Registers `FilterEntries` as a lazy singleton. |
+| `lib/features/entries/domain/usecases/watch_entry_changes.dart` | Exposes `EntryRepository.watchChanges()` as a use case so the bloc can subscribe to entry change notifications. |
+| `lib/features/entries/data/repositories/entry_repository_impl.dart` | Owns the broadcast change stream; emits one notification after each successful add, update, or delete. |
+| `lib/features/entries/domain/repositories/entry_repository.dart` | Repository contract including `watchChanges()`. |
+| `lib/core/di/injection.dart` | Registers `FilterEntries` and `WatchEntryChanges` as lazy singletons; `WatchEntryChanges` shares the singleton `EntryRepository` with the write use cases. |
 | `lib/core/utils/date_time_formatter.dart` | `dateRange(start, end)` formats the range chip label. |
 | `lib/core/constants/app_strings.dart` | Filter labels, **Apply**, **Clear filters**, and the no-matches message. |
 
@@ -79,12 +83,26 @@ User taps Clear filters
   → AllEntriesView adds AllEntriesFiltersCleared
   → AllEntriesBloc resets the filter to const EntryFilter()
   → FilterEntries returns the full cached list again
+
+Entry added, updated, or deleted anywhere in the app (in-process)
+  → EntryRepositoryImpl writes to SQLite, then emits on its broadcast change stream
+  → WatchEntryChanges forwards the stream to each subscribed page bloc
+  → AllEntriesBloc adds AllEntriesDataRequested (same route as the initial load)
+  → GetAllEntries() loads fresh rows, then FilterEntries re-applies state.filter
+  → AllEntriesView rebuilds with the refreshed, still-filtered list
 ```
 
 Filtering is instant because the bloc keeps the loaded entries in memory. Reloading the
-database (for example after an edit) re-applies the current filter to the fresh rows, so the
-user's selection survives a refresh. Failure to load is still surfaced through
-`addError(failure)` and `AllEntriesState.failure`.
+database re-applies the current filter to the fresh rows, so the user's selection survives a
+refresh. Failure to load is still surfaced through `addError(failure)` and
+`AllEntriesState.failure`.
+
+The change stream is an invalidation signal carrying no entry data. It lives on the singleton
+`EntryRepository` process-wide instance, so `DashboardBloc` and `AllEntriesBloc` both receive
+the same notifications without depending on each other. Each bloc cancels only its own
+`StreamSubscription` in `close()`; the repository owns the controller. A bloc created after a
+change still loads through its initial `AllEntriesDataRequested` because the stream does not
+replay past notifications.
 
 ---
 
@@ -101,8 +119,11 @@ user's selection survives a refresh. Failure to load is still surfaced through
 | Selected kind chip is tapped again | No-op; **All** must be tapped to remove the kind filter. |
 | Filter change before a reload finishes | The filter is stored in state and applied to the entries when the load completes. |
 | First load fails | Full-screen mapped error message with **Retry**. |
-| Edit/update/delete from a row | Reloads entries, keeps filters, shows the confirmation snackbar. |
-| Dismissing edit sheet | No reload and no snackbar. |
+| Edit/update/delete from a row | Reloads entries from the repository change stream, keeps filters, shows the confirmation snackbar. |
+| Edit/update/delete from the Dashboard | Reloads this screen through the shared stream even when it is the retained, not-currently-visible tab; filters stay active. |
+| Dismissing edit sheet | No write, no notification, no reload, and no snackbar. |
+| Repository write fails | No change notification is emitted, so no reload happens. |
+| Entry saved from the quick-add home screen widget | The widget runs in a separate background isolate with its own repository instance, so this in-process stream does not reach a running app's blocs; the entry appears after the next load/reopen (see `docs/features/quick-add-widget.md`). |
 
 ---
 
@@ -111,6 +132,8 @@ user's selection survives a refresh. Failure to load is still surfaced through
 | Test file | What it proves |
 | --- | --- |
 | `test/features/entries/domain/usecases/filter_entries_test.dart` | Empty filter keeps order; kind filters; inclusive local-day range boundaries; open bounds; combined filters; reversed range yields empty. |
-| `test/features/entries/presentation/bloc/all_entries_bloc_test.dart` | Loading → success/failure; kind filter changes; date range filter; clear filters; active filter survives reload. |
-| `test/features/entries/presentation/views/all_entries_view_test.dart` | Rotating logo loader; filter controls render and reflect selection; kind chip and clear button dispatch events; no-matches empty state; date range chip opens picker; plus existing edit/delete/reload coverage. |
+| `test/features/entries/domain/usecases/watch_entry_changes_test.dart` | Forwards the repository change stream. |
+| `test/features/entries/data/repositories/entry_repository_impl_test.dart` | `watchChanges` supports multiple listeners, emits once per successful add/update/delete after the write finishes, and emits nothing on failure. |
+| `test/features/entries/presentation/bloc/all_entries_bloc_test.dart` | Loading → success/failure; kind filter changes; date range filter; clear filters; active filter survives reload; reloading on repository changes keeps the active filter; cancels the change subscription on close. |
+| `test/features/entries/presentation/views/all_entries_view_test.dart` | Rotating logo loader; filter controls render and reflect selection; kind chip and clear button dispatch events; no-matches empty state; date range chip opens picker; edit/delete show snackbars without manually dispatching a reload; dismiss does nothing. |
 | `test/core/utils/date_time_formatter_test.dart` | Date range label formatting with year. |

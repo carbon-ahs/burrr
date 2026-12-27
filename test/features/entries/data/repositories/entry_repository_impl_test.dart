@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:burrr/core/error/exceptions.dart';
 import 'package:burrr/core/error/failures.dart';
 import 'package:burrr/features/entries/data/datasources/entry_local_data_source.dart';
@@ -271,6 +273,88 @@ void main() {
           result,
           const Left<Failure, List<MoneyEntry>>(DatabaseFailure('disk full')),
         );
+      });
+    });
+
+    group('watchChanges', () {
+      test('supports multiple listeners', () async {
+        when(() => localDataSource.insertEntry(entry)).thenAnswer((_) async {});
+        final repository = EntryRepositoryImpl(localDataSource);
+        var firstCount = 0;
+        var secondCount = 0;
+        final firstSubscription = repository.watchChanges().listen(
+          (_) => firstCount++,
+        );
+        final secondSubscription = repository.watchChanges().listen(
+          (_) => secondCount++,
+        );
+        addTearDown(() async {
+          await firstSubscription.cancel();
+          await secondSubscription.cancel();
+        });
+
+        await repository.add(entry);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(firstCount, 1);
+        expect(secondCount, 1);
+      });
+
+      test('emits one change per successful add, update, and delete', () async {
+        when(() => localDataSource.insertEntry(entry)).thenAnswer((_) async {});
+        when(() => localDataSource.updateEntry(entry)).thenAnswer((_) async {});
+        final deletedAt = DateTime(2026, 12, 26);
+        when(
+          () =>
+              localDataSource.deleteEntry(id: 'entry-1', deletedAt: deletedAt),
+        ).thenAnswer((_) async {});
+        final repository = EntryRepositoryImpl(localDataSource);
+        var changes = 0;
+        final subscription = repository.watchChanges().listen((_) => changes++);
+        addTearDown(subscription.cancel);
+
+        await repository.add(entry);
+        await repository.update(entry);
+        await repository.delete(id: 'entry-1', deletedAt: deletedAt);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(changes, 3);
+      });
+
+      test('waits for the write to succeed before notifying', () async {
+        final insertCompleter = Completer<void>();
+        when(
+          () => localDataSource.insertEntry(entry),
+        ).thenAnswer((_) => insertCompleter.future);
+        final repository = EntryRepositoryImpl(localDataSource);
+        var changes = 0;
+        final subscription = repository.watchChanges().listen((_) => changes++);
+        addTearDown(subscription.cancel);
+
+        final addFuture = repository.add(entry);
+        await Future<void>.delayed(Duration.zero);
+        expect(changes, 0);
+
+        insertCompleter.complete();
+        await addFuture;
+        await Future<void>.delayed(Duration.zero);
+        expect(changes, 1);
+      });
+
+      test('emits nothing when a write fails', () async {
+        when(
+          () => localDataSource.insertEntry(entry),
+        ).thenThrow(const DatabaseException('disk full'));
+        final repository = EntryRepositoryImpl(localDataSource);
+        var changes = 0;
+        final subscription = repository.watchChanges().listen((_) => changes++);
+        addTearDown(subscription.cancel);
+
+        final result = await repository.add(entry);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(result, const Left<Failure, Unit>(DatabaseFailure('disk full')));
+        expect(changes, 0);
       });
     });
   });

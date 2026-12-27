@@ -173,7 +173,10 @@ The widget is resizable both ways (`resizeMode="horizontal|vertical"`,
 
 Known limitation: if Burrr is already open in the background when an entry is saved from
 the widget, the visible dashboard list does not refresh until the app is reopened or the
-data is reloaded. Opening the app fresh (cold start) shows the entry.
+data is reloaded. Opening the app fresh (cold start) shows the entry. The in-process
+`EntryRepository.watchChanges()` stream used by the dashboard and all-entries blocs does not
+change this: the widget's headless engine runs in a separate isolate with its own repository
+instance and stream controller, so its notification cannot reach a running app's blocs.
 
 ---
 
