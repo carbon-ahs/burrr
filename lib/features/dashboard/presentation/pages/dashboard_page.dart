@@ -1,5 +1,5 @@
 import 'package:burrr/core/di/injection.dart';
-import 'package:burrr/features/dashboard/domain/usecases/get_last_seven_days_income.dart';
+import 'package:burrr/features/dashboard/domain/usecases/get_last_seven_days_summary.dart';
 import 'package:burrr/features/dashboard/presentation/bloc/dashboard_bloc.dart';
 import 'package:burrr/features/dashboard/presentation/bloc/dashboard_event.dart';
 import 'package:burrr/features/dashboard/presentation/views/dashboard_view.dart';
@@ -15,7 +15,7 @@ class DashboardPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocProvider<DashboardBloc>(
       create: (_) => DashboardBloc(
-        getLastSevenDaysIncome: getIt<GetLastSevenDaysIncome>(),
+        getLastSevenDaysSummary: getIt<GetLastSevenDaysSummary>(),
         getRecentEntries: getIt<GetRecentEntries>(),
       )..add(const DashboardDataRequested()),
       child: const DashboardView(),

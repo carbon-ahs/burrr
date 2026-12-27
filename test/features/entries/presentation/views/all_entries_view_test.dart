@@ -1,13 +1,22 @@
 import 'package:bloc_test/bloc_test.dart';
 import 'package:burrr/core/constants/app_strings.dart';
+import 'package:burrr/core/di/injection.dart';
 import 'package:burrr/core/error/failures.dart';
 import 'package:burrr/core/utils/money_formatter.dart';
-import 'package:burrr/features/entries/domain/entities/income_entry.dart';
+import 'package:burrr/features/entries/domain/entities/entry_kind.dart';
+import 'package:burrr/features/entries/domain/entities/money_entry.dart';
 import 'package:burrr/features/entries/domain/entities/payment_mode.dart';
+import 'package:burrr/features/entries/domain/usecases/add_entry.dart';
+import 'package:burrr/features/entries/domain/usecases/delete_entry.dart';
+import 'package:burrr/features/entries/domain/usecases/update_entry.dart';
 import 'package:burrr/features/entries/presentation/bloc/all_entries_bloc.dart';
 import 'package:burrr/features/entries/presentation/bloc/all_entries_event.dart';
 import 'package:burrr/features/entries/presentation/bloc/all_entries_state.dart';
 import 'package:burrr/features/entries/presentation/views/all_entries_view.dart';
+import 'package:burrr/features/expense_categories/domain/entities/expense_category.dart';
+import 'package:burrr/features/expense_categories/domain/usecases/add_expense_category.dart';
+import 'package:burrr/features/expense_categories/domain/usecases/get_expense_categories.dart';
+import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,32 +25,83 @@ import 'package:mocktail/mocktail.dart';
 class _MockAllEntriesBloc extends MockBloc<AllEntriesEvent, AllEntriesState>
     implements AllEntriesBloc {}
 
+class _MockAddEntry extends Mock implements AddEntry {}
+
+class _MockUpdateEntry extends Mock implements UpdateEntry {}
+
+class _MockDeleteEntry extends Mock implements DeleteEntry {}
+
+class _MockGetExpenseCategories extends Mock implements GetExpenseCategories {}
+
+class _MockAddExpenseCategory extends Mock implements AddExpenseCategory {}
+
 void main() {
   group(AllEntriesView, () {
     final occurredAt = DateTime(2026, 12, 25, 9, 30);
-    final entries = [
-      IncomeEntry(
-        id: 'entry-1',
-        amount: 2500,
-        occurredAt: occurredAt,
-        paymentMode: PaymentMode.mobileBanking,
-        note: 'consultation',
-        createdAt: occurredAt,
-        updatedAt: occurredAt,
+    final createdAt = DateTime(2026, 12, 20, 8);
+    final incomeEntry = MoneyEntry(
+      id: 'entry-1',
+      amount: 2500,
+      occurredAt: occurredAt,
+      paymentMode: PaymentMode.mobileBanking,
+      note: 'consultation',
+      createdAt: occurredAt,
+      updatedAt: occurredAt,
+    );
+    final expenseEntry = MoneyEntry(
+      id: 'entry-2',
+      amount: 500,
+      kind: EntryKind.expense,
+      categoryId: 2,
+      categoryName: 'Groceries',
+      occurredAt: occurredAt.subtract(const Duration(hours: 1)),
+      paymentMode: PaymentMode.cash,
+      note: 'weekly shop',
+      createdAt: occurredAt,
+      updatedAt: occurredAt,
+    );
+    final entries = [incomeEntry, expenseEntry];
+    final categories = [
+      ExpenseCategory(
+        id: ExpenseCategory.othersId,
+        name: AppStrings.othersCategoryName,
+        createdAt: DateTime.fromMillisecondsSinceEpoch(0),
+        updatedAt: DateTime.fromMillisecondsSinceEpoch(0),
       ),
-      IncomeEntry(
-        id: 'entry-2',
-        amount: 500,
-        occurredAt: occurredAt.subtract(const Duration(hours: 1)),
-        paymentMode: PaymentMode.cash,
-        createdAt: occurredAt,
-        updatedAt: occurredAt,
+      ExpenseCategory(
+        id: 2,
+        name: 'Groceries',
+        createdAt: createdAt,
+        updatedAt: createdAt,
       ),
     ];
     late _MockAllEntriesBloc bloc;
+    late _MockAddEntry addEntry;
+    late _MockUpdateEntry updateEntry;
+    late _MockDeleteEntry deleteEntry;
+    late _MockGetExpenseCategories getExpenseCategories;
+    late _MockAddExpenseCategory addExpenseCategory;
 
     setUp(() {
       bloc = _MockAllEntriesBloc();
+      addEntry = _MockAddEntry();
+      updateEntry = _MockUpdateEntry();
+      deleteEntry = _MockDeleteEntry();
+      getExpenseCategories = _MockGetExpenseCategories();
+      addExpenseCategory = _MockAddExpenseCategory();
+      getIt
+        ..registerSingleton<AddEntry>(addEntry)
+        ..registerSingleton<UpdateEntry>(updateEntry)
+        ..registerSingleton<DeleteEntry>(deleteEntry)
+        ..registerSingleton<GetExpenseCategories>(getExpenseCategories)
+        ..registerSingleton<AddExpenseCategory>(addExpenseCategory);
+      when(() => getExpenseCategories()).thenAnswer(
+        (_) async => Right<Failure, List<ExpenseCategory>>(categories),
+      );
+    });
+
+    tearDown(() async {
+      await getIt.reset();
     });
 
     Future<void> pumpView(
@@ -49,6 +109,9 @@ void main() {
       AllEntriesState state, {
       bool settle = true,
     }) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
       when(() => bloc.state).thenReturn(state);
       await tester.pumpWidget(
         MaterialApp(
@@ -63,21 +126,24 @@ void main() {
       }
     }
 
-    testWidgets('renders every payment with amount, note, and mode', (
-      tester,
-    ) async {
-      await pumpView(
-        tester,
-        AllEntriesState(status: AllEntriesStatus.success, entries: entries),
-      );
+    testWidgets(
+      'renders every entry with signed amounts, category, note, and mode',
+      (tester) async {
+        await pumpView(
+          tester,
+          AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+        );
 
-      expect(find.text(AppStrings.allPaymentsTitle), findsOneWidget);
-      expect(find.text(MoneyFormatter.format(2500)), findsOneWidget);
-      expect(find.text(MoneyFormatter.format(500)), findsOneWidget);
-      expect(find.text('consultation'), findsOneWidget);
-      expect(find.text(AppStrings.paymentModeMobileBanking), findsOneWidget);
-      expect(find.text(AppStrings.paymentModeCash), findsOneWidget);
-    });
+        expect(find.text(AppStrings.allEntriesTitle), findsOneWidget);
+        expect(find.text(MoneyFormatter.formatIncome(2500)), findsOneWidget);
+        expect(find.text(MoneyFormatter.formatExpense(500)), findsOneWidget);
+        expect(find.text('Groceries'), findsOneWidget);
+        expect(find.text('consultation'), findsOneWidget);
+        expect(find.text('weekly shop'), findsOneWidget);
+        expect(find.text(AppStrings.paymentModeMobileBanking), findsOneWidget);
+        expect(find.text(AppStrings.paymentModeCash), findsOneWidget);
+      },
+    );
 
     testWidgets('shows a spinner while loading', (tester) async {
       await pumpView(
@@ -89,7 +155,7 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
     });
 
-    testWidgets('shows an empty message when there are no payments', (
+    testWidgets('shows an empty message when there are no entries', (
       tester,
     ) async {
       await pumpView(
@@ -97,7 +163,7 @@ void main() {
         const AllEntriesState(status: AllEntriesStatus.success),
       );
 
-      expect(find.text(AppStrings.noPaymentsYet), findsOneWidget);
+      expect(find.text(AppStrings.noEntriesYet), findsOneWidget);
     });
 
     testWidgets('shows the failure message and retries', (tester) async {
@@ -113,6 +179,124 @@ void main() {
 
       await tester.tap(find.text(AppStrings.retry));
       verify(() => bloc.add(const AllEntriesDataRequested())).called(1);
+    });
+
+    testWidgets('tapping an entry opens the prefilled edit sheet', (
+      tester,
+    ) async {
+      await pumpView(
+        tester,
+        AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+      );
+
+      await tester.tap(find.text(MoneyFormatter.formatExpense(500)));
+      await tester.pumpAndSettle();
+
+      expect(find.text(AppStrings.editEntryTitle), findsOneWidget);
+      expect(find.text(AppStrings.updateEntry), findsOneWidget);
+      expect(find.text(AppStrings.deleteEntry), findsOneWidget);
+      expect(find.text(MoneyFormatter.format(500)), findsOneWidget);
+    });
+
+    testWidgets('saving an edited entry reloads and shows Entry updated', (
+      tester,
+    ) async {
+      when(
+        () => updateEntry(
+          original: expenseEntry,
+          amount: 500,
+          occurredAt: expenseEntry.occurredAt,
+          kind: EntryKind.expense,
+          categoryId: 2,
+          paymentMode: PaymentMode.cash,
+          note: 'weekly shop',
+        ),
+      ).thenAnswer((_) async => Right<Failure, MoneyEntry>(expenseEntry));
+      await pumpView(
+        tester,
+        AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+      );
+
+      await tester.tap(find.text(MoneyFormatter.formatExpense(500)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(AppStrings.updateEntry));
+      await tester.pumpAndSettle();
+
+      verify(
+        () => updateEntry(
+          original: expenseEntry,
+          amount: 500,
+          occurredAt: expenseEntry.occurredAt,
+          kind: EntryKind.expense,
+          categoryId: 2,
+          paymentMode: PaymentMode.cash,
+          note: 'weekly shop',
+        ),
+      ).called(1);
+      verify(() => bloc.add(const AllEntriesDataRequested())).called(1);
+      expect(find.text(AppStrings.entryUpdated), findsOneWidget);
+    });
+
+    testWidgets('deleting an entry reloads and shows Entry deleted', (
+      tester,
+    ) async {
+      when(
+        () => deleteEntry(id: 'entry-2'),
+      ).thenAnswer((_) async => const Right<Failure, Unit>(unit));
+      await pumpView(
+        tester,
+        AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+      );
+
+      await tester.tap(find.text(MoneyFormatter.formatExpense(500)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(AppStrings.deleteEntry));
+      await tester.pumpAndSettle();
+      expect(find.text(AppStrings.deleteEntryConfirmTitle), findsOneWidget);
+
+      await tester.tap(find.text(AppStrings.delete));
+      await tester.pumpAndSettle();
+
+      verify(() => deleteEntry(id: 'entry-2')).called(1);
+      verify(() => bloc.add(const AllEntriesDataRequested())).called(1);
+      expect(find.text(AppStrings.entryDeleted), findsOneWidget);
+    });
+
+    testWidgets('dismissing the sheet does not reload or show a message', (
+      tester,
+    ) async {
+      await pumpView(
+        tester,
+        AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+      );
+
+      await tester.tap(find.text(MoneyFormatter.formatIncome(2500)));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      expect(find.text(AppStrings.editEntryTitle), findsNothing);
+      verifyNever(() => bloc.add(const AllEntriesDataRequested()));
+      expect(find.text(AppStrings.entrySaved), findsNothing);
+      expect(find.text(AppStrings.entryUpdated), findsNothing);
+      expect(find.text(AppStrings.entryDeleted), findsNothing);
+    });
+
+    testWidgets('editing an income entry hides the category selector', (
+      tester,
+    ) async {
+      await pumpView(
+        tester,
+        AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+      );
+
+      await tester.tap(find.text(MoneyFormatter.formatIncome(2500)));
+      await tester.pumpAndSettle();
+
+      expect(find.text(AppStrings.editEntryTitle), findsOneWidget);
+      expect(find.text(AppStrings.categoryLabel), findsNothing);
+      final noteField = tester.widget<TextField>(find.byType(TextField));
+      expect(noteField.controller!.text, 'consultation');
     });
   });
 }

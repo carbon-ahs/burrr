@@ -8,6 +8,10 @@ String failureMessage(Failure failure) {
     DatabaseFailure() => AppStrings.databaseFailure,
     ValidationFailure() => AppStrings.validationFailure,
     CsvFailure() => AppStrings.csvFailure,
+    CategoryInUseFailure(:final entryCount) => AppStrings.categoryInUse(
+      entryCount,
+    ),
+    EntryNotFoundFailure() => AppStrings.entryNotFound,
     UnexpectedFailure() => AppStrings.unexpectedFailure,
   };
 }

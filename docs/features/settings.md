@@ -1,8 +1,9 @@
 # Feature walkthrough: settings and theme
 
-This document explains the Settings tab and the dark/light mode switch. The Settings screen is
-the third destination in the bottom navigation bar (`/settings`). Right now it contains one
-setting: a **Dark mode** switch.
+This document explains the Settings tab, the dark/light mode switch, and the expense categories
+entry point. The Settings screen is the third destination in the bottom navigation bar
+(`/settings`). It contains an **Appearance** section with a **Dark mode** switch and an
+**Expenses** section with an **Expense categories** tile.
 
 ---
 
@@ -18,6 +19,10 @@ setting: a **Dark mode** switch.
    time the app starts, it restores the saved theme; a first-time user starts in light mode.
 6. If saving or loading the preference fails, the app keeps showing the current theme and does
    not crash.
+7. Under an **Expenses** heading there is an **Expense categories** tile with the description
+   "Add, rename, or delete categories". Tapping it pushes `/settings/expense-categories` (inside
+   the Settings branch) to the category management screen described in
+   `docs/features/expenses.md`.
 
 ---
 
@@ -38,7 +43,10 @@ The feature follows the architecture in `docs/architecture.md`: presentation →
 | `lib/features/settings/presentation/bloc/theme_state.dart` | `ThemeState` with `ThemeStatus` (`initial`, `ready`, `failure`), the preference, `isDark`, and optional `Failure`. |
 | `lib/features/settings/presentation/bloc/theme_cubit.dart` | `loadTheme()` reads the saved preference; `setDarkMode(isDark:)` persists the new preference and emits ready or failure. |
 | `lib/features/settings/presentation/pages/settings_page.dart` | Re-provides the app-wide `ThemeCubit` and hosts `SettingsView`. |
-| `lib/features/settings/presentation/views/settings_view.dart` | Draws the Settings scaffold, Appearance heading, and the `SwitchListTile` for dark mode. |
+| `lib/features/settings/presentation/views/settings_view.dart` | Draws the Settings scaffold, Appearance section with the dark-mode `SwitchListTile`, and Expenses section with the category tile that navigates to `/settings/expense-categories`. |
+| `lib/features/expense_categories/presentation/pages/expense_categories_page.dart` | Creates and provides `ExpenseCategoriesBloc` for the nested category route. |
+| `lib/features/expense_categories/presentation/views/expense_categories_view.dart` | Category management screen (list/add/rename/delete); see `docs/features/expenses.md`. |
+| `lib/app/router/app_router.dart` / `app_routes.dart` | Defines `AppRoutes.expenseCategories` and nests the category route under `/settings` in the Settings branch. |
 | `lib/core/di/injection.dart` | Registers `SharedPreferences`, `ThemeLocalDataSource`, `ThemeRepository`, both use cases, and a `ThemeCubit` factory. |
 | `lib/core/constants/app_strings.dart` | All Settings labels and descriptions. |
 
@@ -98,4 +106,5 @@ User flips the Dark mode switch
 | `test/features/settings/data/datasources/theme_local_data_source_test.dart` | Default light value, reading dark, and writing/reading back both values. |
 | `test/features/settings/data/repositories/theme_repository_impl_test.dart` | Repository success and unexpected-error mapping for read and write. |
 | `test/features/settings/presentation/bloc/theme_cubit_test.dart` | `blocTest` coverage for `loadTheme()` and `setDarkMode()` success and failure states. |
-| `test/features/settings/presentation/views/settings_view_test.dart` | Renders light/dark switch states and verifies toggling calls the cubit. |
+| `test/features/settings/presentation/views/settings_view_test.dart` | Renders light/dark switch states and verifies toggling calls the cubit; shows the Expenses section and verifies tapping the category tile navigates to `/settings/expense-categories`. |
+| `test/features/expense_categories/...` | Category management bloc/view/data/use-case coverage; see `docs/features/expenses.md`. |

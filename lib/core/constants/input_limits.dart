@@ -5,4 +5,7 @@ abstract final class InputLimits {
 
   /// Largest note length accepted for an entry.
   static const int maxNoteLength = 500;
+
+  /// Largest name length accepted for an expense category.
+  static const int maxCategoryNameLength = 40;
 }

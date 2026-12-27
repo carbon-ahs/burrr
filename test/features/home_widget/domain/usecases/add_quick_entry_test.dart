@@ -1,5 +1,5 @@
 import 'package:burrr/core/error/failures.dart';
-import 'package:burrr/features/entries/domain/entities/income_entry.dart';
+import 'package:burrr/features/entries/domain/entities/money_entry.dart';
 import 'package:burrr/features/entries/domain/entities/payment_mode.dart';
 import 'package:burrr/features/entries/domain/usecases/add_entry.dart';
 import 'package:burrr/features/home_widget/domain/usecases/add_quick_entry.dart';
@@ -12,7 +12,7 @@ class _MockAddEntry extends Mock implements AddEntry {}
 void main() {
   group(AddQuickEntry, () {
     final fixedNow = DateTime(2026, 12, 26, 9, 30);
-    final entry = IncomeEntry(
+    final entry = MoneyEntry(
       id: 'entry-1',
       amount: 1250,
       occurredAt: fixedNow,
@@ -35,11 +35,11 @@ void main() {
           occurredAt: fixedNow,
           paymentMode: PaymentMode.cash,
         ),
-      ).thenAnswer((_) async => Right<Failure, IncomeEntry>(entry));
+      ).thenAnswer((_) async => Right<Failure, MoneyEntry>(entry));
 
       final result = await useCase(amount: 1250);
 
-      expect(result, Right<Failure, IncomeEntry>(entry));
+      expect(result, Right<Failure, MoneyEntry>(entry));
       verify(
         () => addEntry(
           amount: 1250,
@@ -57,11 +57,11 @@ void main() {
           occurredAt: fixedNow,
           paymentMode: PaymentMode.cash,
         ),
-      ).thenAnswer((_) async => const Left<Failure, IncomeEntry>(failure));
+      ).thenAnswer((_) async => const Left<Failure, MoneyEntry>(failure));
 
       final result = await useCase(amount: 0);
 
-      expect(result, const Left<Failure, IncomeEntry>(failure));
+      expect(result, const Left<Failure, MoneyEntry>(failure));
     });
   });
 }

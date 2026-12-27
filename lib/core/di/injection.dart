@@ -3,13 +3,22 @@ import 'dart:io';
 import 'package:burrr/core/database/app_database.dart';
 import 'package:burrr/core/database/database_backup.dart';
 import 'package:burrr/core/database/database_migrations.dart';
-import 'package:burrr/features/dashboard/domain/usecases/get_last_seven_days_income.dart';
+import 'package:burrr/features/dashboard/domain/usecases/get_last_seven_days_summary.dart';
 import 'package:burrr/features/entries/data/datasources/entry_local_data_source.dart';
 import 'package:burrr/features/entries/data/repositories/entry_repository_impl.dart';
 import 'package:burrr/features/entries/domain/repositories/entry_repository.dart';
 import 'package:burrr/features/entries/domain/usecases/add_entry.dart';
+import 'package:burrr/features/entries/domain/usecases/delete_entry.dart';
 import 'package:burrr/features/entries/domain/usecases/get_all_entries.dart';
 import 'package:burrr/features/entries/domain/usecases/get_recent_entries.dart';
+import 'package:burrr/features/entries/domain/usecases/update_entry.dart';
+import 'package:burrr/features/expense_categories/data/datasources/expense_category_local_data_source.dart';
+import 'package:burrr/features/expense_categories/data/repositories/expense_category_repository_impl.dart';
+import 'package:burrr/features/expense_categories/domain/repositories/expense_category_repository.dart';
+import 'package:burrr/features/expense_categories/domain/usecases/add_expense_category.dart';
+import 'package:burrr/features/expense_categories/domain/usecases/delete_expense_category.dart';
+import 'package:burrr/features/expense_categories/domain/usecases/get_expense_categories.dart';
+import 'package:burrr/features/expense_categories/domain/usecases/rename_expense_category.dart';
 import 'package:burrr/features/home_widget/data/datasources/quick_add_widget_platform_data_source.dart';
 import 'package:burrr/features/home_widget/data/repositories/quick_add_widget_repository_impl.dart';
 import 'package:burrr/features/home_widget/domain/repositories/quick_add_widget_repository.dart';
@@ -64,6 +73,14 @@ Future<void> configureDependencies() async {
     () => AddEntry(getIt<EntryRepository>()),
   );
 
+  getIt.registerLazySingleton<UpdateEntry>(
+    () => UpdateEntry(getIt<EntryRepository>()),
+  );
+
+  getIt.registerLazySingleton<DeleteEntry>(
+    () => DeleteEntry(getIt<EntryRepository>()),
+  );
+
   getIt.registerLazySingleton<GetRecentEntries>(
     () => GetRecentEntries(getIt<EntryRepository>()),
   );
@@ -72,8 +89,33 @@ Future<void> configureDependencies() async {
     () => GetAllEntries(getIt<EntryRepository>()),
   );
 
-  getIt.registerLazySingleton<GetLastSevenDaysIncome>(
-    () => GetLastSevenDaysIncome(getIt<EntryRepository>()),
+  getIt.registerLazySingleton<GetLastSevenDaysSummary>(
+    () => GetLastSevenDaysSummary(getIt<EntryRepository>()),
+  );
+
+  getIt.registerLazySingleton<ExpenseCategoryLocalDataSource>(
+    () => ExpenseCategoryLocalDataSource(getIt<AppDatabase>()),
+  );
+
+  getIt.registerLazySingleton<ExpenseCategoryRepository>(
+    () =>
+        ExpenseCategoryRepositoryImpl(getIt<ExpenseCategoryLocalDataSource>()),
+  );
+
+  getIt.registerLazySingleton<GetExpenseCategories>(
+    () => GetExpenseCategories(getIt<ExpenseCategoryRepository>()),
+  );
+
+  getIt.registerLazySingleton<AddExpenseCategory>(
+    () => AddExpenseCategory(getIt<ExpenseCategoryRepository>()),
+  );
+
+  getIt.registerLazySingleton<RenameExpenseCategory>(
+    () => RenameExpenseCategory(getIt<ExpenseCategoryRepository>()),
+  );
+
+  getIt.registerLazySingleton<DeleteExpenseCategory>(
+    () => DeleteExpenseCategory(getIt<ExpenseCategoryRepository>()),
   );
 
   getIt.registerLazySingleton<AddQuickEntry>(

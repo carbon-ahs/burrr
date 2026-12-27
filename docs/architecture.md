@@ -5,10 +5,11 @@ that keep it maintainable as features are added. It is a design reference for de
 AI agents. For setup commands and contributor rules see `AGENTS.md`; for the product summary
 and contracts see `README.md`.
 
-> Status: core foundation, entry creation, the dashboard (last-seven-days line chart plus
-> recent payments and the all-payments list), bottom navigation, the Settings dark/light
-> theme switch, and the Android quick-add home screen widget are implemented. Data transfer
-> and more settings are planned; this document describes the target architecture they must
+> Status: core foundation, entry creation/editing/deletion (income and expenses), expense category
+> management, the dashboard (Income / Expenses / Net summary cards, last-seven-days two-line
+> chart, recent entries, all-entries list), bottom navigation, the Settings dark/light theme
+> switch, and the Android quick-add home screen widget are implemented. Data transfer and the
+> dashboard range selector are planned; this document describes the target architecture they must
 > follow.
 
 ---
@@ -99,24 +100,39 @@ lib/
     repository/base_repository.dart # execute() -> Either<Failure, T>
     sync/                           # outbox constants/contracts (future sync)
     utils/                          # money formatter, date range helpers
+    widgets/                        # shared widgets (category name dialog)
   features/
     entries/
       domain/
-        entities/                   # IncomeEntry, PaymentMode
+        entities/                   # MoneyEntry, EntryKind, PaymentMode
         repositories/               # EntryRepository contract
-        usecases/                   # AddEntry, UpdateEntry, DeleteEntry, WatchEntries, ...
+        usecases/                   # AddEntry, UpdateEntry, DeleteEntry, GetRecentEntries, GetAllEntries
       data/
         models/                     # EntryModel (row <-> entity mapping)
-        datasources/                # EntryLocalDataSource (sqflite queries)
+        datasources/                # EntryLocalDataSource (sqflite queries, joins, transactions)
         repositories/               # EntryRepositoryImpl
       presentation/
-        bloc/                       # EntryFormBloc and friends
-        pages/                      # provides blocs
+        bloc/                       # EntryFormBloc, AllEntriesBloc and friends
+        pages/                      # provides blocs, opens the entry sheet
         views/                      # consumes blocs and renders UI
-        widgets/                    # keypad, quick amount chips, etc.
+        widgets/                    # keypad, quick amount chips, entry rows
+    expense_categories/
+      domain/
+        entities/                   # ExpenseCategory (Others id = 1)
+        repositories/               # ExpenseCategoryRepository contract
+        usecases/                   # Get/Add/Rename/DeleteExpenseCategory
+      data/
+        models/                     # ExpenseCategoryModel
+        datasources/                # ExpenseCategoryLocalDataSource
+        repositories/               # ExpenseCategoryRepositoryImpl
+      presentation/
+        bloc/                       # ExpenseCategoriesBloc
+        pages/                      # ExpenseCategoriesPage
+        views/                      # ExpenseCategoriesView
+        widgets/                    # ExpenseCategoryTile
     dashboard/
-      domain/                       # DailyIncome, GetLastSevenDaysIncome
-      presentation/                 # DashboardBloc, DashboardPage/View, weekly chart, recent payments
+      domain/                       # DailySummary, WeeklySummary, GetLastSevenDaysSummary
+      presentation/                 # DashboardBloc, DashboardPage/View, two-line chart, recent rows
     home_widget/
       domain/                       # QuickAddRequest, QuickAddWidgetRepository, AddQuickEntry
       data/                         # QuickAddWidgetPlatformDataSource, QuickAddWidgetRepositoryImpl
@@ -129,7 +145,7 @@ lib/
     settings/
       domain/                       # AppThemePreference, ThemeRepository, get/set use cases
       data/                         # SharedPreferences data source, repository implementation
-      presentation/                 # ThemeCubit, ThemeState, SettingsPage/View (dark mode switch)
+      presentation/                 # ThemeCubit, ThemeState, SettingsPage/View
 test/
   core/                             # mirrors lib/core structure
   features/                         # mirrors lib/features structure
@@ -137,6 +153,8 @@ test/
 docs/
   architecture.md                   # this document
   initial-instractions.md           # original requirements (reference)
+  features/                         # plain-language feature walkthroughs
+  plans/                            # implementation plans
 ```
 
 Rules:
@@ -166,30 +184,40 @@ Forbidden:
 
 ### Domain layer
 
-- **Entities:** immutable value objects built with `Equatable`; pure Dart. Example shape of an
-  entry: id, amount (whole BDT), occurredAt, note, paymentMode, createdAt, updatedAt,
-  deletedAt.
+- **Entities:** immutable value objects built with `Equatable`; pure Dart. Examples:
+  - `MoneyEntry`: id, amount (positive whole BDT), kind (`income` / `expense`), categoryId
+    (nullable; required for expense, null for income), categoryName (populated by list joins,
+    not stored on the row), occurredAt, note, paymentMode, createdAt, updatedAt, deletedAt.
+  - `ExpenseCategory`: id, name, createdAt, updatedAt, deletedAt; `othersId = 1` and `isOthers`.
 - **Repository contracts:** abstract classes returning `Future<Either<Failure, T>>` (or
-  `Stream` where needed). Named from the consumer's perspective (`EntryRepository`).
+  `Stream` where needed). Named from the consumer's perspective (`EntryRepository`,
+  `ExpenseCategoryRepository`).
 - **Use cases:** one class, one public `call` method, one responsibility. They receive the
   repository through the constructor. Examples:
-  - `AddEntry` — validates the entity, calls `EntryRepository.add`.
-  - `UpdateEntry` — updates an existing entry.
-  - `DeleteEntry` — soft-deletes an entry.
-  - `GetEntriesInRange` — entries whose `occurredAt` falls inside a range, ordered by time.
-  - `GetEntryById` — single entry lookup for the edit form.
-  - Dashboard calculations (totals, averages, daily buckets) live in a domain helper/use case
-    so they are testable without UI.
+  - `AddEntry` — validates the entry (including kind/category rules), calls `EntryRepository.add`.
+  - `UpdateEntry` — validates, treats an unchanged save as a no-op (returns original without
+    calling the repository), otherwise refreshes `updatedAt` from the injected clock and updates.
+  - `DeleteEntry` — soft-deletes an entry using the injected clock.
+  - `GetRecentEntries` / `GetAllEntries` — latest `limit` active entries / every active entry.
+  - `GetExpenseCategories` / `AddExpenseCategory` / `RenameExpenseCategory` /
+    `DeleteExpenseCategory` — category list/add/rename/delete; add and rename trim and validate
+    names (non-empty, max 40), then pass the injected clock.
+  - Dashboard calculations (`GetLastSevenDaysSummary`) live in a domain use case so they are
+    testable without UI.
 
 ### Data layer
 
 - **Models** hold mapping to and from SQLite rows and CSV rows. Keeping mapping out of entities
   prevents storage details from leaking into the domain.
 - **Local data sources** own SQL. Example: `EntryLocalDataSource` takes the `AppDatabase`,
-  performs queries, and throws `DatabaseException` on unexpected failures.
+  performs queries, and throws `DatabaseException`/`ValidationException` on failures. It joins
+  `expense_categories` for list reads, verifies an active category when writing expenses, and
+  performs entry + outbox writes in one transaction. `ExpenseCategoryLocalDataSource` enforces
+  protected `Others`, active-name uniqueness (case-insensitive), and in-use delete blocking
+  inside the delete transaction.
 - **Repository implementations** extend `BaseRepository`, accept data sources, call
-  `execute(...)`, validate input where appropriate, and translate exceptions into domain
-  results. They also append outbox rows in the same transaction as the entry write.
+  `execute(...)`, validate input where appropriate, and translate exceptions (including
+  `CategoryInUseException` and `EntryNotFoundException`) into domain failures/results.
 - File-based features (CSV import/export) wrap `dart:io`/plugin calls in dedicated services
   that can be faked in tests.
 

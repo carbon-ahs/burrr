@@ -25,6 +25,22 @@ final class CsvFailure extends Failure {
   const CsvFailure(super.message);
 }
 
+/// A category that entries still reference cannot be deleted.
+final class CategoryInUseFailure extends Failure {
+  const CategoryInUseFailure(this.entryCount)
+    : super('Category is used by $entryCount entries');
+
+  final int entryCount;
+
+  @override
+  List<Object> get props => [message, entryCount];
+}
+
+/// An entry to update or delete is missing or already soft-deleted.
+final class EntryNotFoundFailure extends Failure {
+  const EntryNotFoundFailure(super.message);
+}
+
 final class UnexpectedFailure extends Failure {
   const UnexpectedFailure(super.message);
 }

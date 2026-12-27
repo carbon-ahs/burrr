@@ -2,7 +2,8 @@ import 'package:burrr/core/error/exceptions.dart';
 import 'package:burrr/core/error/failures.dart';
 import 'package:burrr/features/entries/data/datasources/entry_local_data_source.dart';
 import 'package:burrr/features/entries/data/repositories/entry_repository_impl.dart';
-import 'package:burrr/features/entries/domain/entities/income_entry.dart';
+import 'package:burrr/features/entries/domain/entities/entry_kind.dart';
+import 'package:burrr/features/entries/domain/entities/money_entry.dart';
 import 'package:burrr/features/entries/domain/entities/payment_mode.dart';
 import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,7 +14,7 @@ class _MockEntryLocalDataSource extends Mock implements EntryLocalDataSource {}
 void main() {
   group(EntryRepositoryImpl, () {
     final occurredAt = DateTime(2026, 12, 25, 9, 30);
-    final entry = IncomeEntry(
+    final entry = MoneyEntry(
       id: 'entry-1',
       amount: 1000,
       occurredAt: occurredAt,
@@ -63,6 +64,118 @@ void main() {
       );
     });
 
+    group('update', () {
+      test('returns Right(unit) and calls the data source', () async {
+        when(() => localDataSource.updateEntry(entry)).thenAnswer((_) async {});
+
+        final result = await EntryRepositoryImpl(localDataSource).update(entry);
+
+        expect(result, const Right<Failure, Unit>(unit));
+        verify(() => localDataSource.updateEntry(entry)).called(1);
+      });
+
+      test('maps EntryNotFoundException to EntryNotFoundFailure', () async {
+        when(
+          () => localDataSource.updateEntry(entry),
+        ).thenThrow(const EntryNotFoundException('missing'));
+
+        final result = await EntryRepositoryImpl(localDataSource).update(entry);
+
+        expect(
+          result,
+          const Left<Failure, Unit>(EntryNotFoundFailure('missing')),
+        );
+      });
+
+      test('maps ValidationException to ValidationFailure', () async {
+        final expense = MoneyEntry(
+          id: 'expense-1',
+          amount: 500,
+          kind: EntryKind.expense,
+          categoryId: 99,
+          occurredAt: occurredAt,
+          paymentMode: PaymentMode.cash,
+          createdAt: occurredAt,
+          updatedAt: occurredAt,
+        );
+        when(() => localDataSource.updateEntry(expense)).thenThrow(
+          const ValidationException('Expense category is not available'),
+        );
+
+        final result = await EntryRepositoryImpl(
+          localDataSource,
+        ).update(expense);
+
+        expect(
+          result,
+          const Left<Failure, Unit>(
+            ValidationFailure('Expense category is not available'),
+          ),
+        );
+      });
+
+      test('maps DatabaseException to DatabaseFailure', () async {
+        when(
+          () => localDataSource.updateEntry(entry),
+        ).thenThrow(const DatabaseException('disk full'));
+
+        final result = await EntryRepositoryImpl(localDataSource).update(entry);
+
+        expect(result, const Left<Failure, Unit>(DatabaseFailure('disk full')));
+      });
+    });
+
+    group('delete', () {
+      test('returns Right(unit) and forwards id and time', () async {
+        final deletedAt = DateTime(2026, 12, 26);
+        when(
+          () =>
+              localDataSource.deleteEntry(id: 'entry-1', deletedAt: deletedAt),
+        ).thenAnswer((_) async {});
+
+        final result = await EntryRepositoryImpl(
+          localDataSource,
+        ).delete(id: 'entry-1', deletedAt: deletedAt);
+
+        expect(result, const Right<Failure, Unit>(unit));
+        verify(
+          () =>
+              localDataSource.deleteEntry(id: 'entry-1', deletedAt: deletedAt),
+        ).called(1);
+      });
+
+      test('maps EntryNotFoundException to EntryNotFoundFailure', () async {
+        final deletedAt = DateTime(2026, 12, 26);
+        when(
+          () =>
+              localDataSource.deleteEntry(id: 'missing', deletedAt: deletedAt),
+        ).thenThrow(const EntryNotFoundException('missing'));
+
+        final result = await EntryRepositoryImpl(
+          localDataSource,
+        ).delete(id: 'missing', deletedAt: deletedAt);
+
+        expect(
+          result,
+          const Left<Failure, Unit>(EntryNotFoundFailure('missing')),
+        );
+      });
+
+      test('maps DatabaseException to DatabaseFailure', () async {
+        final deletedAt = DateTime(2026, 12, 26);
+        when(
+          () =>
+              localDataSource.deleteEntry(id: 'entry-1', deletedAt: deletedAt),
+        ).thenThrow(const DatabaseException('disk full'));
+
+        final result = await EntryRepositoryImpl(
+          localDataSource,
+        ).delete(id: 'entry-1', deletedAt: deletedAt);
+
+        expect(result, const Left<Failure, Unit>(DatabaseFailure('disk full')));
+      });
+    });
+
     group('getAll', () {
       test('returns the entries from the data source', () async {
         when(
@@ -84,7 +197,7 @@ void main() {
 
         expect(
           result,
-          const Left<Failure, List<IncomeEntry>>(DatabaseFailure('disk full')),
+          const Left<Failure, List<MoneyEntry>>(DatabaseFailure('disk full')),
         );
       });
     });
@@ -115,7 +228,7 @@ void main() {
 
         expect(
           result,
-          isA<Left<Failure, List<IncomeEntry>>>().having(
+          isA<Left<Failure, List<MoneyEntry>>>().having(
             (left) => left.value,
             'failure',
             isA<UnexpectedFailure>(),
@@ -156,7 +269,7 @@ void main() {
 
         expect(
           result,
-          const Left<Failure, List<IncomeEntry>>(DatabaseFailure('disk full')),
+          const Left<Failure, List<MoneyEntry>>(DatabaseFailure('disk full')),
         );
       });
     });

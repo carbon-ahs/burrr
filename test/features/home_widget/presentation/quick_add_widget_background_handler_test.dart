@@ -1,5 +1,5 @@
 import 'package:burrr/core/error/failures.dart';
-import 'package:burrr/features/entries/domain/entities/income_entry.dart';
+import 'package:burrr/features/entries/domain/entities/money_entry.dart';
 import 'package:burrr/features/entries/domain/entities/payment_mode.dart';
 import 'package:burrr/features/home_widget/domain/entities/quick_add_request.dart';
 import 'package:burrr/features/home_widget/domain/repositories/quick_add_widget_repository.dart';
@@ -17,7 +17,7 @@ class _MockAddQuickEntry extends Mock implements AddQuickEntry {}
 void main() {
   group(QuickAddWidgetBackgroundHandler, () {
     final fixedNow = DateTime(2026, 12, 26, 10);
-    final entry = IncomeEntry(
+    final entry = MoneyEntry(
       id: 'entry-1',
       amount: 1250,
       occurredAt: fixedNow,
@@ -49,7 +49,7 @@ void main() {
       );
       when(
         () => addQuickEntry(amount: 1250),
-      ).thenAnswer((_) async => Right<Failure, IncomeEntry>(entry));
+      ).thenAnswer((_) async => Right<Failure, MoneyEntry>(entry));
 
       await handler.handle();
 
@@ -66,7 +66,7 @@ void main() {
           ),
         );
         when(() => addQuickEntry(amount: 0)).thenAnswer(
-          (_) async => const Left<Failure, IncomeEntry>(
+          (_) async => const Left<Failure, MoneyEntry>(
             ValidationFailure('Amount must be greater than zero'),
           ),
         );

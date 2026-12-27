@@ -1,32 +1,44 @@
 # Burrr
 
-A personal income tracker for private-practice doctors. Burrr is intentionally **not** a billing
-software. It does one thing well: let a doctor record the money received from a patient in a few
-taps, then see how much came in by day, week, month, or a custom range.
+A personal income and expense tracker for private-practice doctors. Burrr is intentionally **not** a
+billing software. It does one thing well: let a doctor record money received and money spent in a
+few taps, group expenses by category, then see income, expenses, and net at a glance.
 
-> Status: project scaffold created. Application code is not implemented yet.
+> Status: core app implemented — dashboard (Income / Expenses / Net summary cards, two-line
+> income/expense chart, recent entries), add/edit/delete entries with income/expense categories,
+> category management, dark/light theme, and the Android quick-add widget. CSV export/import and
+> the dashboard range selector are still planned.
 
 ## How it fits the doctor's day
 
-1. A patient is seen and pays the doctor.
+1. A patient is seen and pays the doctor, or the doctor records a practice expense.
 2. The doctor taps the **FAB** on the dashboard.
-3. A bottom sheet opens with a large amount display and a built-in numeric keypad.
+3. A bottom sheet opens with a large amount display, an Income/Expense toggle, and a built-in
+   numeric keypad.
    - Quick add chips (`+1000`, `+500`, `+200`, `+100`, `+50`, in BDT) add to the amount in one tap.
+   - Choosing **Expense** shows a category dropdown (defaults to `Others`) and a **New category**
+     action that opens a name dialog without leaving the form.
    - Date/time defaults to now; payment mode defaults to Cash; a note is optional.
 4. The doctor taps **Save**. The entry is stored locally in SQLite.
-5. The dashboard updates and shows totals, averages, a daily bar chart, and a per-day list.
+5. The dashboard updates the summary cards, income/expense chart, and recent entries (signed
+   amounts plus category names). Tapping any entry opens the same sheet prefilled for editing or
+   deletion.
 
 ## MVP scope
 
 - **Platform:** Android. iOS is planned for later; web comes when a backend exists.
 - **Storage:** local SQLite via `sqflite` is the source of truth. The app works fully offline.
-- **Dashboard:** range selector (Day / Week / Month / Custom), total income, entry count,
-  average per day, daily bar chart, and per-day entry list.
-- **Entries:** add, edit, and delete (soft delete so future sync can carry deletions).
-- **Backup:** CSV export and CSV import with versioning, validation, preview, and transactional
-  commit.
-- **Settings:** Light / Dark theme switch persisted in `SharedPreferences`, plus future data
-  export/import entry points.
+- **Dashboard:** last 7 days Income / Expenses / Net summary cards, a two-line income/expense
+  line chart, and recent entries. A Day / Week / Month / Custom range selector is planned.
+- **Entries:** add, edit, and delete income or expense entries. Amounts are positive whole Taka;
+  `kind` decides the sign in totals and display. Delete is a soft delete.
+- **Expense categories:** manage categories from Settings; `Others` is built-in and protected;
+  users can add, rename, and delete categories. A category referenced by any entry—including
+  soft-deleted entries—cannot be deleted.
+- **Backup (planned):** CSV export and CSV import with versioning, validation, preview, and
+  transactional commit.
+- **Settings:** Light / Dark theme switch persisted in `SharedPreferences`, plus the Expense
+  categories entry point; future data export/import entry points.
 - **Out of scope for now:** accounts, billing/invoices, networking, analytics, localization.
 
 ### Decisions already made
@@ -34,10 +46,13 @@ taps, then see how much came in by day, week, month, or a custom range.
 | Topic | Decision |
 | --- | --- |
 | App id / package | `burrr.ahsan.dpdns.org` (display name **Burrr**) |
-| Money | Whole Bangladeshi Taka stored as `int`; displayed with `৳` |
+| Money | Whole Bangladeshi Taka stored as positive `int`; `kind` decides sign; displayed with `৳` |
+| Entry kinds | Income or Expense; expenses require a category, income never has one |
+| Expense categories | `Others` is seeded at id `1`, fixed/protected; categories in use cannot be deleted (including by soft-deleted entries) |
 | Payment modes | Cash, Card, Mobile banking; default is Cash |
+| Edit / delete | Edit writes only when a value changed (no-op save leaves `updated_at` and outbox untouched); delete is a soft delete + outbox row in one transaction |
 | Input | Custom in-sheet numeric keypad, not the system keyboard |
-| Average per day | Total divided by **all calendar days** in the selected range |
+| Average per day | Total divided by **all calendar days** in the selected range (planned range work) |
 | FAB quick chips | `+1000`, `+500`, `+200`, `+100`, `+50` (BDT) |
 | Sync | Not implemented; database carries an outbox and sync columns so it can be added later |
 | Dio / API layer | Deferred until sync actually exists |
@@ -93,11 +108,14 @@ lib/
     repository/base_repository.dart  # shared execute() -> Either<Failure, T>
     sync/sync_outbox.dart        # outbox contract, no networking
     utils/                       # money, date ranges, formatters
+    widgets/category_name_dialog.dart  # shared add/rename category dialog
   features/
-    entries/                     # income entries: CRUD + entry form
-    dashboard/                   # totals, chart, per-day list
-    data_transfer/               # CSV export/import
-    settings/                    # theme and data management UI
+    entries/                     # income/expense entries: CRUD + entry form
+    expense_categories/          # category management: list, add, rename, delete
+    dashboard/                   # summary cards, two-line chart, recent entries
+    home_widget/                 # Android quick-add widget bridge
+    data_transfer/               # CSV export/import (planned)
+    settings/                    # theme and category settings UI
 ```
 
 Each feature has `domain/`, `data/`, and `presentation/` folders as needed:
@@ -137,47 +155,74 @@ features/<feature>/
 
 ## Database
 
-Schema version 1 uses two tables.
+Schema version 1 uses three tables.
 
 ### `entries`
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | TEXT PK | UUID v4 |
-| `amount` | INTEGER | whole BDT |
-| `occurred_at` | INTEGER | milliseconds since epoch |
+| `amount` | INTEGER NOT NULL | positive whole BDT; kind decides sign |
+| `occurred_at` | INTEGER NOT NULL | milliseconds since epoch |
 | `note` | TEXT NULL | optional |
-| `payment_mode` | TEXT | `cash`, `card`, `mobileBanking` |
-| `created_at` | INTEGER | milliseconds since epoch |
-| `updated_at` | INTEGER | milliseconds since epoch |
+| `payment_mode` | TEXT NOT NULL DEFAULT `'cash'` | `cash`, `card`, `mobileBanking` |
+| `kind` | TEXT NOT NULL DEFAULT `'income'` | `income` or `expense` (CHECK constraint) |
+| `category_id` | INTEGER NULL | expense category id; NULL for income, required for expense (CHECK constraint) |
+| `created_at` | INTEGER NOT NULL | milliseconds since epoch |
+| `updated_at` | INTEGER NOT NULL | milliseconds since epoch |
 | `deleted_at` | INTEGER NULL | soft delete marker |
 
-Index on `occurred_at`. All normal queries filter `deleted_at IS NULL`.
+Indexes: `idx_entries_occurred_at (occurred_at)` and `idx_entries_category_id (category_id)`. All
+normal queries filter `deleted_at IS NULL`. List queries LEFT JOIN `expense_categories` to return
+the category name without storing it on the entry.
+
+### `expense_categories`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | INTEGER PK AUTOINCREMENT | `Others` is seeded with id `1`; user categories get id ≥ 2 |
+| `name` | TEXT NOT NULL | trimmed; unique among active categories case-insensitively |
+| `created_at` | INTEGER NOT NULL | milliseconds since epoch (seed uses `0`) |
+| `updated_at` | INTEGER NOT NULL | milliseconds since epoch (seed uses `0`) |
+| `deleted_at` | INTEGER NULL | soft delete marker |
+
+- Seeded row: `(1, 'Others', 0, 0, NULL)`, with no outbox row.
+- Unique partial index `idx_expense_categories_name` on `name COLLATE NOCASE WHERE deleted_at IS
+  NULL`, so soft-deleted names can be reused.
+- There is no `is_default` column; id `1` is the fixed `Others` category and cannot be renamed or
+  deleted.
+- A category cannot be deleted while any `entries` row references it—including soft-deleted rows.
+  Attempting it surfaces `CategoryInUseFailure` with the reference count.
 
 ### `sync_outbox`
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | INTEGER PK AUTOINCREMENT | |
-| `entity_type` | TEXT | `entry` |
-| `entity_id` | TEXT | entry UUID |
-| `operation` | TEXT | `upsert` or `delete` |
-| `created_at` | INTEGER | milliseconds since epoch |
-| `attempt_count` | INTEGER | default 0 |
+| `entity_type` | TEXT NOT NULL | `entry` or `expense_category` |
+| `entity_id` | TEXT NOT NULL | entry UUID or category id as text |
+| `operation` | TEXT NOT NULL | `upsert` or `delete` |
+| `created_at` | INTEGER NOT NULL | milliseconds since epoch |
+| `attempt_count` | INTEGER NOT NULL DEFAULT 0 | |
 | `last_error` | TEXT NULL | |
 
-Every local write appends an outbox row inside the same transaction. Nothing reads the outbox in
-the MVP; it is the sync seam.
+Every local write—entry create/update/delete and category add/rename/delete—appends an outbox row
+inside the same transaction. Nothing reads the outbox in the MVP; it is the sync seam.
 
 ### Migrations and backups
 
-- Schema changes are added as new entries in `migrations.dart`; never edit a shipped migration.
+- Schema changes are added as new entries in `DatabaseMigrations` (`database_migrations.dart`);
+  never edit a shipped migration. The initial version 1 schema was edited directly before release
+  to add expense tracking; existing development installs must clear their app data once.
 - Before upgrading an existing database, the database file is copied to a versioned backup
   (retain the last 3). If the upgrade throws, the backup is restored and the failure is surfaced
   instead of leaving a half-migrated database.
 - Every migration gets a test using `sqflite_common_ffi`.
 
-## CSV format (version 1)
+## CSV format (version 1, planned)
+
+> Data transfer is not implemented yet. The contract below is the original income-only version 1
+> format; when CSV export/import is built it must include `kind` and category data first.
 
 Export/import uses a header row with a schema version column:
 
@@ -208,8 +253,10 @@ stay with the CSV codec. No `flutter_localizations`, no `.arb` files.
 
 ### Money and dates
 
-- Money is an `int` number of whole Taka everywhere below the presentation layer.
-- One formatter renders `৳1,000`; no ad-hoc currency formatting in widgets.
+- Money is an `int` number of whole Taka everywhere below the presentation layer. Stored amounts
+  stay positive; `kind` decides the sign in totals and display.
+- One shared formatter renders `৳1,000`, `+৳1,000`, `-৳500`, and signed net totals; no ad-hoc
+  currency formatting in widgets.
 - Date ranges are calculated in one place with clear start/end boundaries:
   - Day: local midnight to next local midnight.
   - Week: Monday to next Monday (local time).
@@ -263,8 +310,11 @@ Android SDK licenses may need accepting before a device build works:
 - [x] Requirements and decisions documented
 - [x] Flutter project scaffold
 - [x] `AGENTS.md`, FVM pin, dependencies, lint rules
-- [ ] Core: strings, failures, base repository, database + migrations + backups, theme, DI, router
-- [ ] Entries: model, data source, repository, use cases, entry form sheet (keypad + quick chips)
-- [ ] Dashboard: range selector, summaries, bar chart, per-day list
-- [ ] CSV export and import
-- [ ] Polish, widget tests, and Android build verification
+- [x] Core: strings, failures, base repository, database + migrations + backups, theme, DI, router
+- [x] Entries: model, data source, repository, use cases, entry form sheet (keypad + quick chips),
+      edit and delete, income/expense kinds
+- [x] Expense categories: management screen, protected Others, add/rename/delete with in-use guard
+- [x] Dashboard: summary cards, two-line income/expense chart, recent entries
+- [ ] Dashboard range selector and per-day summaries
+- [ ] CSV export and import (needs CSV version 1 extended for kind and categories)
+- [ ] Polish, remaining widget tests, and Android build verification

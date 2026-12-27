@@ -1,4 +1,5 @@
 import 'package:bloc_test/bloc_test.dart';
+import 'package:burrr/app/router/app_routes.dart';
 import 'package:burrr/core/constants/app_strings.dart';
 import 'package:burrr/features/settings/domain/entities/app_theme_preference.dart';
 import 'package:burrr/features/settings/presentation/bloc/theme_cubit.dart';
@@ -7,6 +8,7 @@ import 'package:burrr/features/settings/presentation/views/settings_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockThemeCubit extends MockCubit<ThemeState> implements ThemeCubit {}
@@ -89,5 +91,44 @@ void main() {
 
       verify(() => cubit.setDarkMode(isDark: false)).called(1);
     });
+
+    testWidgets(
+      'shows the expense categories tile and navigates to category settings',
+      (tester) async {
+        when(
+          () => cubit.state,
+        ).thenReturn(const ThemeState(status: ThemeStatus.ready));
+        final router = GoRouter(
+          initialLocation: AppRoutes.settings,
+          routes: [
+            GoRoute(
+              path: AppRoutes.settings,
+              builder: (context, state) => BlocProvider<ThemeCubit>.value(
+                value: cubit,
+                child: const SettingsView(),
+              ),
+            ),
+            GoRoute(
+              path: AppRoutes.expenseCategories,
+              builder: (context, state) =>
+                  const Scaffold(body: Text('expense-categories-page')),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        await tester.pumpAndSettle();
+
+        expect(find.text(AppStrings.expensesSection), findsOneWidget);
+        expect(find.text(AppStrings.expenseCategoriesTitle), findsOneWidget);
+        expect(find.text(AppStrings.expenseCategoriesSubtitle), findsOneWidget);
+
+        await tester.tap(find.text(AppStrings.expenseCategoriesTitle));
+        await tester.pumpAndSettle();
+
+        expect(find.text('expense-categories-page'), findsOneWidget);
+      },
+    );
   });
 }

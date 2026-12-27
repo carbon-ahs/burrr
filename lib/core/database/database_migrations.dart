@@ -64,13 +64,41 @@ const List<Migration> _standardMigrations = [
         occurred_at INTEGER NOT NULL,
         note TEXT,
         payment_mode TEXT NOT NULL DEFAULT 'cash',
+        kind TEXT NOT NULL DEFAULT 'income'
+          CHECK (kind IN ('income', 'expense')),
+        category_id INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        CHECK (
+          (kind = 'income' AND category_id IS NULL) OR
+          (kind = 'expense' AND category_id IS NOT NULL)
+        )
+      )
+      ''',
+      '''
+      CREATE INDEX idx_entries_occurred_at ON entries (occurred_at)
+      ''',
+      '''
+      CREATE INDEX idx_entries_category_id ON entries (category_id)
+      ''',
+      '''
+      CREATE TABLE expense_categories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
         deleted_at INTEGER
       )
       ''',
       '''
-      CREATE INDEX idx_entries_occurred_at ON entries (occurred_at)
+      INSERT INTO expense_categories (id, name, created_at, updated_at, deleted_at)
+      VALUES (1, 'Others', 0, 0, NULL)
+      ''',
+      '''
+      CREATE UNIQUE INDEX idx_expense_categories_name
+        ON expense_categories (name COLLATE NOCASE)
+        WHERE deleted_at IS NULL
       ''',
       '''
       CREATE TABLE sync_outbox (

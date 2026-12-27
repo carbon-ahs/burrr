@@ -1,6 +1,7 @@
 import 'package:burrr/core/constants/input_limits.dart';
 import 'package:burrr/core/error/failures.dart';
-import 'package:burrr/features/entries/domain/entities/income_entry.dart';
+import 'package:burrr/features/entries/domain/entities/entry_kind.dart';
+import 'package:burrr/features/entries/domain/entities/money_entry.dart';
 import 'package:burrr/features/entries/domain/entities/payment_mode.dart';
 import 'package:burrr/features/entries/domain/repositories/entry_repository.dart';
 import 'package:burrr/features/entries/domain/usecases/add_entry.dart';
@@ -26,7 +27,7 @@ void main() {
 
     setUpAll(() {
       registerFallbackValue(
-        IncomeEntry(
+        MoneyEntry(
           id: 'fallback',
           amount: 0,
           occurredAt: occurredAt,
@@ -41,33 +42,36 @@ void main() {
       repository = _MockEntryRepository();
     });
 
-    test('creates an entry with id, timestamps, and trimmed note', () async {
-      final expected = IncomeEntry(
-        id: 'entry-1',
-        amount: 1000,
-        occurredAt: occurredAt,
-        paymentMode: PaymentMode.mobileBanking,
-        note: 'consultation',
-        createdAt: fixedNow,
-        updatedAt: fixedNow,
-      );
-      when(
-        () => repository.add(expected),
-      ).thenAnswer((_) async => const Right(unit));
+    test(
+      'creates an income entry with id, timestamps, and trimmed note',
+      () async {
+        final expected = MoneyEntry(
+          id: 'entry-1',
+          amount: 1000,
+          occurredAt: occurredAt,
+          paymentMode: PaymentMode.mobileBanking,
+          note: 'consultation',
+          createdAt: fixedNow,
+          updatedAt: fixedNow,
+        );
+        when(
+          () => repository.add(expected),
+        ).thenAnswer((_) async => const Right(unit));
 
-      final result = await createUseCase()(
-        amount: 1000,
-        occurredAt: occurredAt,
-        paymentMode: PaymentMode.mobileBanking,
-        note: '  consultation  ',
-      );
+        final result = await createUseCase()(
+          amount: 1000,
+          occurredAt: occurredAt,
+          paymentMode: PaymentMode.mobileBanking,
+          note: '  consultation  ',
+        );
 
-      expect(result, Right<Failure, IncomeEntry>(expected));
-      verify(() => repository.add(expected)).called(1);
-    });
+        expect(result, Right<Failure, MoneyEntry>(expected));
+        verify(() => repository.add(expected)).called(1);
+      },
+    );
 
     test('stores null when the note is blank', () async {
-      final expected = IncomeEntry(
+      final expected = MoneyEntry(
         id: 'entry-1',
         amount: 500,
         occurredAt: occurredAt,
@@ -86,7 +90,72 @@ void main() {
         note: '   ',
       );
 
-      expect(result, Right<Failure, IncomeEntry>(expected));
+      expect(result, Right<Failure, MoneyEntry>(expected));
+    });
+
+    test('creates an expense entry with its category id', () async {
+      final expected = MoneyEntry(
+        id: 'entry-1',
+        amount: 500,
+        kind: EntryKind.expense,
+        categoryId: 2,
+        occurredAt: occurredAt,
+        paymentMode: PaymentMode.cash,
+        createdAt: fixedNow,
+        updatedAt: fixedNow,
+      );
+      when(
+        () => repository.add(expected),
+      ).thenAnswer((_) async => const Right(unit));
+
+      final result = await createUseCase()(
+        amount: 500,
+        occurredAt: occurredAt,
+        paymentMode: PaymentMode.cash,
+        kind: EntryKind.expense,
+        categoryId: 2,
+      );
+
+      expect(result, Right<Failure, MoneyEntry>(expected));
+      verify(() => repository.add(expected)).called(1);
+    });
+
+    test('rejects an income entry that carries a category id', () async {
+      final result = await createUseCase()(
+        amount: 500,
+        occurredAt: occurredAt,
+        paymentMode: PaymentMode.cash,
+        categoryId: 1,
+      );
+
+      expect(
+        result,
+        isA<Left<Failure, MoneyEntry>>().having(
+          (left) => left.value,
+          'failure',
+          isA<ValidationFailure>(),
+        ),
+      );
+      verifyNever(() => repository.add(any()));
+    });
+
+    test('rejects an expense entry without a category id', () async {
+      final result = await createUseCase()(
+        amount: 500,
+        occurredAt: occurredAt,
+        paymentMode: PaymentMode.cash,
+        kind: EntryKind.expense,
+      );
+
+      expect(
+        result,
+        isA<Left<Failure, MoneyEntry>>().having(
+          (left) => left.value,
+          'failure',
+          isA<ValidationFailure>(),
+        ),
+      );
+      verifyNever(() => repository.add(any()));
     });
 
     test('returns ValidationFailure when amount is not positive', () async {
@@ -98,7 +167,7 @@ void main() {
 
       expect(
         result,
-        isA<Left<Failure, IncomeEntry>>().having(
+        isA<Left<Failure, MoneyEntry>>().having(
           (left) => left.value,
           'failure',
           isA<ValidationFailure>(),
@@ -117,7 +186,7 @@ void main() {
 
       expect(
         result,
-        isA<Left<Failure, IncomeEntry>>().having(
+        isA<Left<Failure, MoneyEntry>>().having(
           (left) => left.value,
           'failure',
           isA<ValidationFailure>(),
@@ -138,7 +207,7 @@ void main() {
         paymentMode: PaymentMode.cash,
       );
 
-      expect(result, const Left<Failure, IncomeEntry>(failure));
+      expect(result, const Left<Failure, MoneyEntry>(failure));
     });
   });
 }

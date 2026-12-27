@@ -1,35 +1,46 @@
 import 'package:burrr/core/constants/app_strings.dart';
 import 'package:burrr/core/utils/date_time_formatter.dart';
 import 'package:burrr/core/utils/money_formatter.dart';
-import 'package:burrr/features/entries/domain/entities/income_entry.dart';
+import 'package:burrr/features/entries/domain/entities/money_entry.dart';
 import 'package:burrr/features/entries/domain/entities/payment_mode.dart';
 import 'package:flutter/material.dart';
 
-/// One compact payment row shown in the dashboard's recent list.
+/// One compact entry row shown in the dashboard's recent list.
 class RecentPaymentTile extends StatelessWidget {
-  const RecentPaymentTile({super.key, required this.entry});
+  const RecentPaymentTile({super.key, required this.entry, this.onTap});
 
-  final IncomeEntry entry;
+  final MoneyEntry entry;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final note = entry.note;
+    final categoryName = entry.categoryName;
+    final amountColor = entry.isExpense
+        ? theme.colorScheme.error
+        : theme.colorScheme.primary;
 
     return Card(
       margin: EdgeInsets.zero,
       child: ListTile(
-        leading: CircleAvatar(child: Icon(_paymentModeIcon(entry.paymentMode))),
+        onTap: onTap,
+        leading: CircleAvatar(child: Icon(_entryIcon(entry))),
         title: Text(
-          MoneyFormatter.format(entry.amount),
+          entry.isExpense
+              ? MoneyFormatter.formatExpense(entry.amount)
+              : MoneyFormatter.formatIncome(entry.amount),
           style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.bold,
+            color: amountColor,
           ),
         ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (entry.isExpense && categoryName != null)
+              Text(categoryName, maxLines: 1, overflow: TextOverflow.ellipsis),
             if (note != null)
               Text(note, maxLines: 1, overflow: TextOverflow.ellipsis),
             Text(_paymentModeLabel(entry.paymentMode)),
@@ -41,6 +52,13 @@ class RecentPaymentTile extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  IconData _entryIcon(MoneyEntry entry) {
+    if (entry.isExpense) {
+      return Icons.receipt_long_outlined;
+    }
+    return _paymentModeIcon(entry.paymentMode);
   }
 
   IconData _paymentModeIcon(PaymentMode mode) {

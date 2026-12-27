@@ -23,6 +23,19 @@ final class CsvException extends AppException {
   const CsvException(super.message);
 }
 
+/// Thrown when deleting an expense category that entries still reference.
+final class CategoryInUseException extends AppException {
+  const CategoryInUseException(this.entryCount)
+    : super('Category is used by $entryCount entries');
+
+  final int entryCount;
+}
+
+/// Thrown when an entry to update or delete is missing or soft-deleted.
+final class EntryNotFoundException extends AppException {
+  const EntryNotFoundException(super.message);
+}
+
 /// Thrown when the quick-add widget platform bridge fails or replies with
 /// unexpected data.
 final class WidgetBridgeException extends AppException {

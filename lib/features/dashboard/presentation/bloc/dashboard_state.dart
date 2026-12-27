@@ -1,42 +1,46 @@
 import 'package:burrr/core/error/failures.dart';
-import 'package:burrr/features/dashboard/domain/entities/daily_income.dart';
-import 'package:burrr/features/entries/domain/entities/income_entry.dart';
+import 'package:burrr/features/dashboard/domain/entities/weekly_summary.dart';
+import 'package:burrr/features/entries/domain/entities/money_entry.dart';
 import 'package:equatable/equatable.dart';
 
 enum DashboardStatus { initial, loading, success, failure }
 
-/// State of the dashboard: weekly chart points and the latest payments.
+/// State of the dashboard: weekly summary and the latest entries.
 class DashboardState extends Equatable {
   const DashboardState({
     this.status = DashboardStatus.initial,
-    this.dailyIncome = const [],
+    this.summary = const WeeklySummary(
+      days: [],
+      totalIncome: 0,
+      totalExpense: 0,
+    ),
     this.recentEntries = const [],
     this.failure,
   });
 
   final DashboardStatus status;
-  final List<DailyIncome> dailyIncome;
-  final List<IncomeEntry> recentEntries;
+  final WeeklySummary summary;
+  final List<MoneyEntry> recentEntries;
   final Failure? failure;
 
-  bool get hasData => dailyIncome.isNotEmpty;
+  bool get hasData => summary.days.isNotEmpty;
 
   static const Object _unset = Object();
 
   DashboardState copyWith({
     DashboardStatus? status,
-    List<DailyIncome>? dailyIncome,
-    List<IncomeEntry>? recentEntries,
+    WeeklySummary? summary,
+    List<MoneyEntry>? recentEntries,
     Object? failure = _unset,
   }) {
     return DashboardState(
       status: status ?? this.status,
-      dailyIncome: dailyIncome ?? this.dailyIncome,
+      summary: summary ?? this.summary,
       recentEntries: recentEntries ?? this.recentEntries,
       failure: identical(failure, _unset) ? this.failure : failure as Failure?,
     );
   }
 
   @override
-  List<Object?> get props => [status, dailyIncome, recentEntries, failure];
+  List<Object?> get props => [status, summary, recentEntries, failure];
 }

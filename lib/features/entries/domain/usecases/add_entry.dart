@@ -1,6 +1,7 @@
 import 'package:burrr/core/constants/input_limits.dart';
 import 'package:burrr/core/error/failures.dart';
-import 'package:burrr/features/entries/domain/entities/income_entry.dart';
+import 'package:burrr/features/entries/domain/entities/entry_kind.dart';
+import 'package:burrr/features/entries/domain/entities/money_entry.dart';
 import 'package:burrr/features/entries/domain/entities/payment_mode.dart';
 import 'package:burrr/features/entries/domain/repositories/entry_repository.dart';
 import 'package:dartz/dartz.dart';
@@ -8,7 +9,7 @@ import 'package:uuid/uuid.dart';
 
 typedef IdGenerator = String Function();
 
-/// Validates and creates a new income entry.
+/// Validates and creates a new income or expense entry.
 class AddEntry {
   AddEntry(
     this._repository, {
@@ -21,10 +22,12 @@ class AddEntry {
   final IdGenerator _generateId;
   final DateTime Function() _clock;
 
-  Future<Either<Failure, IncomeEntry>> call({
+  Future<Either<Failure, MoneyEntry>> call({
     required int amount,
     required DateTime occurredAt,
     required PaymentMode paymentMode,
+    EntryKind kind = EntryKind.income,
+    int? categoryId,
     String? note,
   }) async {
     if (amount <= 0) {
@@ -37,10 +40,17 @@ class AddEntry {
       return const Left(ValidationFailure('Note is too long'));
     }
 
+    final categoryFailure = _validateCategory(kind, categoryId);
+    if (categoryFailure != null) {
+      return Left(categoryFailure);
+    }
+
     final timestamp = _clock();
-    final entry = IncomeEntry(
+    final entry = MoneyEntry(
       id: _generateId(),
       amount: amount,
+      kind: kind,
+      categoryId: kind == EntryKind.expense ? categoryId : null,
       occurredAt: occurredAt,
       paymentMode: paymentMode,
       note: normalizedNote,
@@ -58,6 +68,16 @@ class AddEntry {
     }
     final trimmed = note.trim();
     return trimmed.isEmpty ? null : trimmed;
+  }
+
+  ValidationFailure? _validateCategory(EntryKind kind, int? categoryId) {
+    if (kind == EntryKind.income && categoryId != null) {
+      return const ValidationFailure('Income entries cannot have a category');
+    }
+    if (kind == EntryKind.expense && categoryId == null) {
+      return const ValidationFailure('Expense entries require a category');
+    }
+    return null;
   }
 
   static String _generateUuid() => const Uuid().v4();

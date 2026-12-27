@@ -1,5 +1,5 @@
 import 'package:burrr/core/error/failures.dart';
-import 'package:burrr/features/entries/domain/entities/income_entry.dart';
+import 'package:burrr/features/entries/domain/entities/money_entry.dart';
 import 'package:burrr/features/entries/domain/entities/payment_mode.dart';
 import 'package:burrr/features/entries/domain/repositories/entry_repository.dart';
 import 'package:burrr/features/entries/domain/usecases/get_recent_entries.dart';
@@ -12,7 +12,7 @@ class _MockEntryRepository extends Mock implements EntryRepository {}
 void main() {
   group(GetRecentEntries, () {
     final occurredAt = DateTime(2026, 12, 25, 9, 30);
-    final entry = IncomeEntry(
+    final entry = MoneyEntry(
       id: 'entry-1',
       amount: 1000,
       occurredAt: occurredAt,
@@ -29,7 +29,7 @@ void main() {
     test('requests the given limit and returns the entries', () async {
       when(
         () => repository.getRecent(limit: 3),
-      ).thenAnswer((_) async => Right<Failure, List<IncomeEntry>>([entry]));
+      ).thenAnswer((_) async => Right<Failure, List<MoneyEntry>>([entry]));
 
       final result = await GetRecentEntries(repository)(limit: 3);
 
@@ -51,13 +51,13 @@ void main() {
 
     test('returns the repository failure unchanged', () async {
       const failure = DatabaseFailure('disk full');
-      when(() => repository.getRecent(limit: 3)).thenAnswer(
-        (_) async => const Left<Failure, List<IncomeEntry>>(failure),
-      );
+      when(
+        () => repository.getRecent(limit: 3),
+      ).thenAnswer((_) async => const Left<Failure, List<MoneyEntry>>(failure));
 
       final result = await GetRecentEntries(repository)(limit: 3);
 
-      expect(result, const Left<Failure, List<IncomeEntry>>(failure));
+      expect(result, const Left<Failure, List<MoneyEntry>>(failure));
     });
   });
 }

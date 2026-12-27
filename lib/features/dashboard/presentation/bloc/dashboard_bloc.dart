@@ -1,25 +1,25 @@
 import 'package:bloc/bloc.dart';
 import 'package:burrr/core/error/failures.dart';
-import 'package:burrr/features/dashboard/domain/entities/daily_income.dart';
-import 'package:burrr/features/dashboard/domain/usecases/get_last_seven_days_income.dart';
+import 'package:burrr/features/dashboard/domain/entities/weekly_summary.dart';
+import 'package:burrr/features/dashboard/domain/usecases/get_last_seven_days_summary.dart';
 import 'package:burrr/features/dashboard/presentation/bloc/dashboard_event.dart';
 import 'package:burrr/features/dashboard/presentation/bloc/dashboard_state.dart';
 import 'package:burrr/features/entries/domain/usecases/get_recent_entries.dart';
 
-/// Loads the weekly income chart and the latest payments for the dashboard.
+/// Loads the weekly income/expense summary and the latest entries.
 class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
   DashboardBloc({
-    required GetLastSevenDaysIncome getLastSevenDaysIncome,
+    required GetLastSevenDaysSummary getLastSevenDaysSummary,
     required GetRecentEntries getRecentEntries,
-  }) : _getLastSevenDaysIncome = getLastSevenDaysIncome,
+  }) : _getLastSevenDaysSummary = getLastSevenDaysSummary,
        _getRecentEntries = getRecentEntries,
        super(const DashboardState()) {
     on<DashboardDataRequested>(_onDataRequested);
   }
 
-  static const int recentPaymentLimit = 3;
+  static const int recentEntryLimit = 3;
 
-  final GetLastSevenDaysIncome _getLastSevenDaysIncome;
+  final GetLastSevenDaysSummary _getLastSevenDaysSummary;
   final GetRecentEntries _getRecentEntries;
 
   Future<void> _onDataRequested(
@@ -28,21 +28,24 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
   ) async {
     emit(state.copyWith(status: DashboardStatus.loading, failure: null));
 
-    final incomeResult = await _getLastSevenDaysIncome();
-    Failure? weeklyFailure;
-    final weekly = incomeResult.fold<List<DailyIncome>?>((failure) {
-      weeklyFailure = failure;
+    final summaryResult = await _getLastSevenDaysSummary();
+    Failure? summaryFailure;
+    final summary = summaryResult.fold<WeeklySummary?>((failure) {
+      summaryFailure = failure;
       return null;
-    }, (days) => days);
-    if (weekly == null) {
-      addError(weeklyFailure!);
+    }, (value) => value);
+    if (summary == null) {
+      addError(summaryFailure!);
       emit(
-        state.copyWith(status: DashboardStatus.failure, failure: weeklyFailure),
+        state.copyWith(
+          status: DashboardStatus.failure,
+          failure: summaryFailure,
+        ),
       );
       return;
     }
 
-    final recentResult = await _getRecentEntries(limit: recentPaymentLimit);
+    final recentResult = await _getRecentEntries(limit: recentEntryLimit);
 
     recentResult.fold(
       (failure) {
@@ -50,7 +53,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         emit(
           state.copyWith(
             status: DashboardStatus.failure,
-            dailyIncome: weekly,
+            summary: summary,
             failure: failure,
           ),
         );
@@ -59,7 +62,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
         emit(
           state.copyWith(
             status: DashboardStatus.success,
-            dailyIncome: weekly,
+            summary: summary,
             recentEntries: entries,
             failure: null,
           ),

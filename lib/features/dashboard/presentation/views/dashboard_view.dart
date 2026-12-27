@@ -3,18 +3,22 @@ import 'package:burrr/app/widgets/app_logo.dart';
 import 'package:burrr/core/constants/app_dimensions.dart';
 import 'package:burrr/core/constants/app_strings.dart';
 import 'package:burrr/core/utils/failure_messages.dart';
-import 'package:burrr/features/dashboard/domain/entities/daily_income.dart';
+import 'package:burrr/core/utils/money_formatter.dart';
+import 'package:burrr/features/dashboard/domain/entities/weekly_summary.dart';
 import 'package:burrr/features/dashboard/presentation/bloc/dashboard_bloc.dart';
 import 'package:burrr/features/dashboard/presentation/bloc/dashboard_event.dart';
 import 'package:burrr/features/dashboard/presentation/bloc/dashboard_state.dart';
 import 'package:burrr/features/dashboard/presentation/widgets/recent_payment_tile.dart';
 import 'package:burrr/features/dashboard/presentation/widgets/weekly_income_chart.dart';
+import 'package:burrr/features/entries/domain/entities/money_entry.dart';
+import 'package:burrr/features/entries/presentation/bloc/entry_form_state.dart';
 import 'package:burrr/features/entries/presentation/pages/entry_form_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-/// Consumes [DashboardBloc] and draws the weekly chart and recent payments.
+/// Consumes [DashboardBloc] and draws the summary cards, chart, and recent
+/// entries.
 class DashboardView extends StatelessWidget {
   const DashboardView({super.key});
 
@@ -59,21 +63,26 @@ class DashboardView extends StatelessWidget {
                   ),
                   const SizedBox(height: AppDimensions.spacingMD),
                 ],
-                _WeeklyIncomeCard(dailyIncome: state.dailyIncome),
+                _SummaryCards(summary: state.summary),
+                const SizedBox(height: AppDimensions.spacingLG),
+                _WeeklySummaryCard(summary: state.summary),
                 const SizedBox(height: AppDimensions.spacingXXL),
-                _RecentPaymentsHeader(
+                _RecentEntriesHeader(
                   onSeeAll: () => context.go(AppRoutes.entries),
                 ),
                 const SizedBox(height: AppDimensions.spacingSM),
                 if (state.recentEntries.isEmpty)
-                  const _EmptyPaymentsMessage()
+                  const _EmptyEntriesMessage()
                 else
                   for (final entry in state.recentEntries)
                     Padding(
                       padding: const EdgeInsets.only(
                         bottom: AppDimensions.spacingSM,
                       ),
-                      child: RecentPaymentTile(entry: entry),
+                      child: RecentPaymentTile(
+                        entry: entry,
+                        onTap: () => _openEntryForm(context, entry: entry),
+                      ),
                     ),
               ],
             ),
@@ -88,23 +97,93 @@ class DashboardView extends StatelessWidget {
     );
   }
 
-  Future<void> _openEntryForm(BuildContext context) async {
+  Future<void> _openEntryForm(BuildContext context, {MoneyEntry? entry}) async {
     final bloc = context.read<DashboardBloc>();
-    final saved = await showEntryFormSheet(context);
-    if (saved != true || !context.mounted) {
+    final result = await showEntryFormSheet(context, entry: entry);
+    if (result == null || !context.mounted) {
       return;
     }
     bloc.add(const DashboardDataRequested());
+    final message = switch (result) {
+      EntryFormResult.saved => AppStrings.entrySaved,
+      EntryFormResult.updated => AppStrings.entryUpdated,
+      EntryFormResult.deleted => AppStrings.entryDeleted,
+    };
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text(AppStrings.entrySaved)));
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
-class _WeeklyIncomeCard extends StatelessWidget {
-  const _WeeklyIncomeCard({required this.dailyIncome});
+class _SummaryCards extends StatelessWidget {
+  const _SummaryCards({required this.summary});
 
-  final List<DailyIncome> dailyIncome;
+  final WeeklySummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: _SummaryCard(
+            label: AppStrings.summaryIncome,
+            amount: MoneyFormatter.format(summary.totalIncome),
+          ),
+        ),
+        const SizedBox(width: AppDimensions.spacingSM),
+        Expanded(
+          child: _SummaryCard(
+            label: AppStrings.summaryExpenses,
+            amount: MoneyFormatter.format(summary.totalExpense),
+          ),
+        ),
+        const SizedBox(width: AppDimensions.spacingSM),
+        Expanded(
+          child: _SummaryCard(
+            label: AppStrings.summaryNet,
+            amount: MoneyFormatter.formatNet(summary.totalNet),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({required this.label, required this.amount});
+
+  final String label;
+  final String amount;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(AppDimensions.spacingMD),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: theme.textTheme.bodySmall),
+            const SizedBox(height: 4),
+            Text(
+              amount,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WeeklySummaryCard extends StatelessWidget {
+  const _WeeklySummaryCard({required this.summary});
+
+  final WeeklySummary summary;
 
   @override
   Widget build(BuildContext context) {
@@ -116,13 +195,13 @@ class _WeeklyIncomeCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              AppStrings.lastSevenDaysIncome,
+              AppStrings.lastSevenDaysSummary,
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: AppDimensions.spacingMD),
             SizedBox(
               height: AppDimensions.chartHeight,
-              child: WeeklyIncomeChart(points: dailyIncome),
+              child: WeeklyIncomeChart(points: summary.days),
             ),
           ],
         ),
@@ -131,8 +210,8 @@ class _WeeklyIncomeCard extends StatelessWidget {
   }
 }
 
-class _RecentPaymentsHeader extends StatelessWidget {
-  const _RecentPaymentsHeader({required this.onSeeAll});
+class _RecentEntriesHeader extends StatelessWidget {
+  const _RecentEntriesHeader({required this.onSeeAll});
 
   final VoidCallback onSeeAll;
 
@@ -142,7 +221,7 @@ class _RecentPaymentsHeader extends StatelessWidget {
       children: [
         Expanded(
           child: Text(
-            AppStrings.recentPayments,
+            AppStrings.recentEntries,
             style: Theme.of(context).textTheme.titleMedium,
           ),
         ),
@@ -152,15 +231,15 @@ class _RecentPaymentsHeader extends StatelessWidget {
   }
 }
 
-class _EmptyPaymentsMessage extends StatelessWidget {
-  const _EmptyPaymentsMessage();
+class _EmptyEntriesMessage extends StatelessWidget {
+  const _EmptyEntriesMessage();
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppDimensions.spacingLG),
       child: Text(
-        AppStrings.noPaymentsYet,
+        AppStrings.noEntriesYet,
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.bodyMedium,
       ),

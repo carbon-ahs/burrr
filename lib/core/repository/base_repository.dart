@@ -23,6 +23,10 @@ abstract class BaseRepository {
       DatabaseException(:final message) => DatabaseFailure(message),
       ValidationException(:final message) => ValidationFailure(message),
       CsvException(:final message) => CsvFailure(message),
+      CategoryInUseException(:final entryCount) => CategoryInUseFailure(
+        entryCount,
+      ),
+      EntryNotFoundException(:final message) => EntryNotFoundFailure(message),
       WidgetBridgeException(:final message) => UnexpectedFailure(message),
     };
   }

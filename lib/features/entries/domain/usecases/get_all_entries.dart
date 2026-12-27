@@ -1,5 +1,5 @@
 import 'package:burrr/core/error/failures.dart';
-import 'package:burrr/features/entries/domain/entities/income_entry.dart';
+import 'package:burrr/features/entries/domain/entities/money_entry.dart';
 import 'package:burrr/features/entries/domain/repositories/entry_repository.dart';
 import 'package:dartz/dartz.dart';
 
@@ -9,7 +9,7 @@ class GetAllEntries {
 
   final EntryRepository _repository;
 
-  Future<Either<Failure, List<IncomeEntry>>> call() {
+  Future<Either<Failure, List<MoneyEntry>>> call() {
     return _repository.getAll();
   }
 }

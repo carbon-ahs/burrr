@@ -51,6 +51,25 @@ void main() {
       expect(result, const Left<Failure, int>(CsvFailure('bad header')));
     });
 
+    test(
+      'maps CategoryInUseException to CategoryInUseFailure with count',
+      () async {
+        final result = await repository.run(
+          () async => throw const CategoryInUseException(3),
+        );
+
+        expect(result, const Left<Failure, int>(CategoryInUseFailure(3)));
+      },
+    );
+
+    test('maps EntryNotFoundException to EntryNotFoundFailure', () async {
+      final result = await repository.run(
+        () async => throw const EntryNotFoundException('missing'),
+      );
+
+      expect(result, const Left<Failure, int>(EntryNotFoundFailure('missing')));
+    });
+
     test('maps WidgetBridgeException to UnexpectedFailure', () async {
       final result = await repository.run(
         () async => throw const WidgetBridgeException('bridge down'),

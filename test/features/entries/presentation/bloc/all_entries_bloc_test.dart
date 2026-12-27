@@ -1,6 +1,6 @@
 import 'package:bloc_test/bloc_test.dart';
 import 'package:burrr/core/error/failures.dart';
-import 'package:burrr/features/entries/domain/entities/income_entry.dart';
+import 'package:burrr/features/entries/domain/entities/money_entry.dart';
 import 'package:burrr/features/entries/domain/entities/payment_mode.dart';
 import 'package:burrr/features/entries/domain/usecases/get_all_entries.dart';
 import 'package:burrr/features/entries/presentation/bloc/all_entries_bloc.dart';
@@ -15,7 +15,7 @@ class _MockGetAllEntries extends Mock implements GetAllEntries {}
 void main() {
   group(AllEntriesBloc, () {
     final occurredAt = DateTime(2026, 12, 25, 9, 30);
-    final entry = IncomeEntry(
+    final entry = MoneyEntry(
       id: 'entry-1',
       amount: 1000,
       occurredAt: occurredAt,
@@ -37,7 +37,7 @@ void main() {
         setUp: () {
           when(
             () => getAllEntries(),
-          ).thenAnswer((_) async => Right<Failure, List<IncomeEntry>>([entry]));
+          ).thenAnswer((_) async => Right<Failure, List<MoneyEntry>>([entry]));
         },
         build: buildBloc,
         act: (bloc) => bloc.add(const AllEntriesDataRequested()),
@@ -55,7 +55,7 @@ void main() {
         setUp: () {
           const failure = DatabaseFailure('disk full');
           when(() => getAllEntries()).thenAnswer(
-            (_) async => const Left<Failure, List<IncomeEntry>>(failure),
+            (_) async => const Left<Failure, List<MoneyEntry>>(failure),
           );
         },
         build: buildBloc,
