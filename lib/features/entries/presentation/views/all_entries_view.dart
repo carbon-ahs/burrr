@@ -13,6 +13,7 @@ import 'package:burrr/features/entries/presentation/widgets/entries_filter_bar.d
 import 'package:burrr/features/entries/presentation/widgets/entry_payment_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_svg/svg.dart';
 
 /// Consumes [AllEntriesBloc] and lists entries with kind and date
 /// filters.
@@ -116,13 +117,15 @@ class _EmptyEntriesView extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (isFiltered) ...[
-              Image.asset(
-                AppAssets.brokenDentalTools,
+              SvgPicture.asset(
+                AppAssets.brokenDentalToolsSvg,
                 width: AppDimensions.emptyStateImageSize,
                 height: AppDimensions.emptyStateImageSize,
-                fit: BoxFit.contain,
-                semanticLabel: AppStrings.noMatchingEntriesImageLabel,
-                opacity: const AlwaysStoppedAnimation(0.5),
+                colorFilter: ColorFilter.mode(
+                  Theme.of(context).colorScheme.onSurface,
+                  BlendMode.srcIn,
+                ),
+                semanticsLabel: AppStrings.noMatchingEntriesImageLabel,
               ),
               const SizedBox(height: AppDimensions.spacingMD),
             ],
