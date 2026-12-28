@@ -10,6 +10,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../app/widgets/burrr_app_bar.dart';
+
 /// Lets the user switch between light and dark mode, pick the default entry
 /// type, and open category settings.
 class SettingsView extends StatelessWidget {
@@ -18,7 +20,7 @@ class SettingsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text(AppStrings.settingsTitle)),
+      appBar: const BurrrAppBar(title: AppStrings.settingsTitle),
       body: BlocBuilder<ThemeCubit, ThemeState>(
         builder: (context, state) {
           final themeCubit = context.read<ThemeCubit>();

@@ -1,5 +1,4 @@
 import 'package:burrr/app/router/app_routes.dart';
-import 'package:burrr/app/widgets/app_logo.dart';
 import 'package:burrr/core/constants/app_dimensions.dart';
 import 'package:burrr/core/constants/app_strings.dart';
 import 'package:burrr/core/utils/failure_messages.dart';
@@ -17,6 +16,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../app/widgets/burrr_app_bar.dart';
+
 /// Consumes [DashboardBloc] and draws the summary cards, chart, and recent
 /// entries.
 class DashboardView extends StatelessWidget {
@@ -24,14 +25,12 @@ class DashboardView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
+
     return Scaffold(
-      appBar: AppBar(
-        leading: const Padding(
-          padding: EdgeInsets.all(AppDimensions.spacingMD),
-          child: AppLogo(),
-        ),
-        title: const Text(AppStrings.dashboardTitle),
-      ),
+      appBar: const BurrrAppBar(title: AppStrings.dashboardTitle),
       body: BlocBuilder<DashboardBloc, DashboardState>(
         builder: (context, state) {
           final bloc = context.read<DashboardBloc>();

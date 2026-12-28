@@ -168,7 +168,7 @@ void main() {
       );
 
       expect(find.text(AppStrings.dashboardTitle), findsOneWidget);
-      expect(find.byType(AppLogo), findsOneWidget);
+      expect(find.byType(BurrAppLogo), findsOneWidget);
       expect(find.text(AppStrings.summaryIncome), findsWidgets);
       expect(find.text(AppStrings.summaryExpenses), findsWidgets);
       expect(find.text(AppStrings.summaryNet), findsOneWidget);

@@ -15,6 +15,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/svg.dart';
 
+import '../../../../app/widgets/burrr_app_bar.dart';
+
 /// Consumes [AllEntriesBloc] and lists entries with kind and date
 /// filters.
 class AllEntriesView extends StatelessWidget {
@@ -23,7 +25,7 @@ class AllEntriesView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text(AppStrings.allEntriesTitle)),
+      appBar: const BurrrAppBar(title: AppStrings.allEntriesTitle),
       body: BlocBuilder<AllEntriesBloc, AllEntriesState>(
         builder: (context, state) {
           final bloc = context.read<AllEntriesBloc>();
