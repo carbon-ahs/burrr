@@ -26,6 +26,7 @@ class AllEntriesBloc extends Bloc<AllEntriesEvent, AllEntriesState> {
     on<AllEntriesDataRequested>(_onDataRequested);
     on<AllEntriesKindFilterChanged>(_onKindFilterChanged);
     on<AllEntriesDateRangeFilterChanged>(_onDateRangeFilterChanged);
+    on<AllEntriesSearchQueryChanged>(_onSearchQueryChanged);
     on<AllEntriesFiltersCleared>(_onFiltersCleared);
 
     _entryChangesSubscription = _watchEntryChanges().listen((_) {
@@ -83,6 +84,13 @@ class AllEntriesBloc extends Bloc<AllEntriesEvent, AllEntriesState> {
       ),
       emit,
     );
+  }
+
+  void _onSearchQueryChanged(
+    AllEntriesSearchQueryChanged event,
+    Emitter<AllEntriesState> emit,
+  ) {
+    _applyFilter(state.filter.withSearchQuery(event.query), emit);
   }
 
   void _onFiltersCleared(

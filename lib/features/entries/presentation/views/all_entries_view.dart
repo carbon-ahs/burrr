@@ -46,6 +46,8 @@ class AllEntriesView extends StatelessWidget {
             children: [
               EntriesFilterBar(
                 filter: state.filter,
+                onSearchSubmitted: (query) =>
+                    bloc.add(AllEntriesSearchQueryChanged(query)),
                 onKindChanged: (kind) =>
                     bloc.add(AllEntriesKindFilterChanged(kind)),
                 onDateRangeChanged: (startDate, endDate) => bloc.add(

@@ -31,6 +31,15 @@ final class AllEntriesDateRangeFilterChanged extends AllEntriesEvent {
   List<Object?> get props => [startDate, endDate];
 }
 
+final class AllEntriesSearchQueryChanged extends AllEntriesEvent {
+  const AllEntriesSearchQueryChanged(this.query);
+
+  final String query;
+
+  @override
+  List<Object?> get props => [query];
+}
+
 final class AllEntriesFiltersCleared extends AllEntriesEvent {
   const AllEntriesFiltersCleared();
 }

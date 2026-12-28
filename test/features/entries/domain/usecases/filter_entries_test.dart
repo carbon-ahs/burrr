@@ -13,10 +13,11 @@ void main() {
       required String id,
       required DateTime occurredAt,
       EntryKind kind = EntryKind.income,
+      int amount = 1000,
     }) {
       return MoneyEntry(
         id: id,
-        amount: 1000,
+        amount: amount,
         kind: kind,
         occurredAt: occurredAt,
         paymentMode: PaymentMode.cash,
@@ -151,6 +152,89 @@ void main() {
       );
 
       expect(result, isEmpty);
+    });
+
+    test('filters by amount digits in the search query', () {
+      final thousand = entry(
+        id: 'thousand',
+        occurredAt: DateTime(2026, 12, 25, 9),
+      );
+      final fiveHundred = entry(
+        id: 'five-hundred',
+        amount: 500,
+        occurredAt: DateTime(2026, 12, 24, 9),
+      );
+      final twoHundred = entry(
+        id: 'two-hundred',
+        amount: 200,
+        occurredAt: DateTime(2026, 12, 23, 9),
+      );
+
+      final result = filterEntries(
+        entries: [thousand, fiveHundred, twoHundred],
+        filter: const EntryFilter(searchQuery: '50'),
+      );
+
+      expect(result, [fiveHundred]);
+    });
+
+    test('trims the search query and returns empty when nothing matches', () {
+      final entries = [
+        entry(id: 'thousand', occurredAt: DateTime(2026, 12, 25, 9)),
+      ];
+
+      expect(
+        filterEntries(
+          entries: entries,
+          filter: const EntryFilter(searchQuery: ' 000 '),
+        ),
+        entries,
+      );
+      expect(
+        filterEntries(
+          entries: entries,
+          filter: const EntryFilter(searchQuery: '777'),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('combines amount search with kind and date range filters', () {
+      final matching = entry(
+        id: 'matching',
+        amount: 500,
+        kind: EntryKind.expense,
+        occurredAt: DateTime(2026, 12, 25, 9),
+      );
+      final wrongKind = entry(
+        id: 'wrong-kind',
+        amount: 500,
+        occurredAt: DateTime(2026, 12, 25, 8),
+      );
+      final wrongAmount = entry(
+        id: 'wrong-amount',
+        amount: 900,
+        kind: EntryKind.expense,
+        occurredAt: DateTime(2026, 12, 25, 8),
+      );
+      final wrongDate = entry(
+        id: 'wrong-date',
+        amount: 500,
+        kind: EntryKind.expense,
+        occurredAt: DateTime(2026, 12, 20, 9),
+      );
+
+      final result = filterEntries(
+        entries: [matching, wrongKind, wrongAmount, wrongDate],
+        filter: EntryFilter(
+          kind: EntryKind.expense,
+          startDate: DateTime(2026, 12, 24),
+          endDate: DateTime(2026, 12, 26),
+          searchQuery: '50',
+        ),
+      );
+
+      expect(result, [matching]);
     });
   });
 }

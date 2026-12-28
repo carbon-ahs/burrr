@@ -4,26 +4,73 @@ import 'package:burrr/core/utils/date_time_formatter.dart';
 import 'package:burrr/features/entries/domain/entities/entry_filter.dart';
 import 'package:burrr/features/entries/domain/entities/entry_kind.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-/// Kind and date-range filter controls above the all-entries list.
-class EntriesFilterBar extends StatelessWidget {
+/// Search box, filter toggle, and kind/date filter controls above the
+/// all-entries list.
+class EntriesFilterBar extends StatefulWidget {
   const EntriesFilterBar({
     super.key,
     required this.filter,
+    required this.onSearchSubmitted,
     required this.onKindChanged,
     required this.onDateRangeChanged,
     required this.onClear,
   });
 
   final EntryFilter filter;
+  final ValueChanged<String> onSearchSubmitted;
   final ValueChanged<EntryKind?> onKindChanged;
   final void Function(DateTime startDate, DateTime endDate) onDateRangeChanged;
   final VoidCallback onClear;
 
   @override
+  State<EntriesFilterBar> createState() => _EntriesFilterBarState();
+}
+
+class _EntriesFilterBarState extends State<EntriesFilterBar> {
+  late final TextEditingController _searchController;
+  bool _showFilters = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = TextEditingController(text: widget.filter.searchQuery);
+  }
+
+  @override
+  void didUpdateWidget(covariant EntriesFilterBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.filter.searchQuery != widget.filter.searchQuery &&
+        widget.filter.searchQuery != _searchController.text) {
+      _searchController.value = TextEditingValue(
+        text: widget.filter.searchQuery,
+        selection: TextSelection.collapsed(
+          offset: widget.filter.searchQuery.length,
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _submitSearch() {
+    widget.onSearchSubmitted(_searchController.text.trim());
+    FocusScope.of(context).unfocus();
+  }
+
+  void _toggleFilters() {
+    setState(() => _showFilters = !_showFilters);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final start = filter.startDate;
-    final end = filter.endDate;
+    final start = widget.filter.startDate;
+    final end = widget.filter.endDate;
     final dateLabel = start != null && end != null
         ? DateTimeFormatter.dateRange(start, end)
         : AppStrings.dateRangeFilter;
@@ -38,33 +85,68 @@ class EntriesFilterBar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: AppDimensions.spacingSM,
-            runSpacing: AppDimensions.spacingSM,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          Row(
             children: [
-              _kindChip(label: AppStrings.allKindsFilter, kind: null),
-              _kindChip(label: AppStrings.incomeLabel, kind: EntryKind.income),
-              _kindChip(
-                label: AppStrings.expenseLabel,
-                kind: EntryKind.expense,
+              Expanded(
+                child: TextField(
+                  controller: _searchController,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _submitSearch(),
+                  decoration: const InputDecoration(
+                    hintText: AppStrings.searchAmountHint,
+                    isDense: true,
+                  ),
+                ),
               ),
-              FilterChip(
-                avatar: const Icon(Icons.date_range),
-                label: Text(dateLabel),
-                selected: start != null && end != null,
-                onSelected: (_) => _pickDateRange(context),
+              IconButton(
+                tooltip: AppStrings.searchEntriesTooltip,
+                icon: const Icon(Icons.search),
+                onPressed: _submitSearch,
+              ),
+              IconButton(
+                tooltip: AppStrings.filterEntriesTooltip,
+                isSelected: _showFilters,
+                icon: const Icon(Icons.filter_alt_outlined),
+                selectedIcon: const Icon(Icons.filter_alt),
+                onPressed: _toggleFilters,
               ),
             ],
           ),
-          if (filter.isActive)
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: onClear,
-                child: const Text(AppStrings.clearFilters),
-              ),
+          if (_showFilters) ...[
+            const SizedBox(height: AppDimensions.spacingSM),
+            Wrap(
+              spacing: AppDimensions.spacingSM,
+              runSpacing: AppDimensions.spacingSM,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _kindChip(label: AppStrings.allKindsFilter, kind: null),
+                _kindChip(
+                  label: AppStrings.incomeLabel,
+                  kind: EntryKind.income,
+                ),
+                _kindChip(
+                  label: AppStrings.expenseLabel,
+                  kind: EntryKind.expense,
+                ),
+                FilterChip(
+                  avatar: const Icon(Icons.date_range),
+                  label: Text(dateLabel),
+                  selected: start != null && end != null,
+                  onSelected: (_) => _pickDateRange(context),
+                ),
+              ],
             ),
+            if (widget.filter.isActive)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: widget.onClear,
+                  child: const Text(AppStrings.clearFilters),
+                ),
+              ),
+          ],
         ],
       ),
     );
@@ -73,18 +155,18 @@ class EntriesFilterBar extends StatelessWidget {
   Widget _kindChip({required String label, required EntryKind? kind}) {
     return ChoiceChip(
       label: Text(label),
-      selected: filter.kind == kind,
+      selected: widget.filter.kind == kind,
       onSelected: (selected) {
         if (selected) {
-          onKindChanged(kind);
+          widget.onKindChanged(kind);
         }
       },
     );
   }
 
   Future<void> _pickDateRange(BuildContext context) async {
-    final start = filter.startDate;
-    final end = filter.endDate;
+    final start = widget.filter.startDate;
+    final end = widget.filter.endDate;
     final picked = await showDateRangePicker(
       context: context,
       firstDate: DateTime(2000),
@@ -98,6 +180,6 @@ class EntriesFilterBar extends StatelessWidget {
     if (picked == null) {
       return;
     }
-    onDateRangeChanged(picked.start, picked.end);
+    widget.onDateRangeChanged(picked.start, picked.end);
   }
 }

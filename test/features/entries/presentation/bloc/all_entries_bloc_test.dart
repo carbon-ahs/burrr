@@ -185,6 +185,81 @@ void main() {
       );
     });
 
+    group(AllEntriesSearchQueryChanged, () {
+      blocTest<AllEntriesBloc, AllEntriesState>(
+        'filters the loaded entries by amount text',
+        build: buildBloc,
+        act: (bloc) async {
+          bloc.add(const AllEntriesDataRequested());
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(const AllEntriesSearchQueryChanged('50'));
+        },
+        expect: () => [
+          const AllEntriesState(status: AllEntriesStatus.loading),
+          AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+          AllEntriesState(
+            status: AllEntriesStatus.success,
+            entries: [expenseEntry],
+            filter: const EntryFilter(searchQuery: '50'),
+          ),
+        ],
+        verify: (_) {
+          verify(() => getAllEntries()).called(1);
+        },
+      );
+
+      blocTest<AllEntriesBloc, AllEntriesState>(
+        'combines the amount search with active filters',
+        build: buildBloc,
+        act: (bloc) async {
+          bloc.add(const AllEntriesDataRequested());
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(const AllEntriesKindFilterChanged(EntryKind.expense));
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(const AllEntriesSearchQueryChanged('50'));
+        },
+        expect: () => [
+          const AllEntriesState(status: AllEntriesStatus.loading),
+          AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+          AllEntriesState(
+            status: AllEntriesStatus.success,
+            entries: [expenseEntry],
+            filter: const EntryFilter(kind: EntryKind.expense),
+          ),
+          AllEntriesState(
+            status: AllEntriesStatus.success,
+            entries: [expenseEntry],
+            filter: const EntryFilter(
+              kind: EntryKind.expense,
+              searchQuery: '50',
+            ),
+          ),
+        ],
+      );
+
+      blocTest<AllEntriesBloc, AllEntriesState>(
+        'restores every entry when the search query is cleared',
+        build: buildBloc,
+        act: (bloc) async {
+          bloc.add(const AllEntriesDataRequested());
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(const AllEntriesSearchQueryChanged('50'));
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(const AllEntriesSearchQueryChanged(''));
+        },
+        expect: () => [
+          const AllEntriesState(status: AllEntriesStatus.loading),
+          AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+          AllEntriesState(
+            status: AllEntriesStatus.success,
+            entries: [expenseEntry],
+            filter: const EntryFilter(searchQuery: '50'),
+          ),
+          AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+        ],
+      );
+    });
+
     group(AllEntriesFiltersCleared, () {
       blocTest<AllEntriesBloc, AllEntriesState>(
         'clears both kind and date range filters',
@@ -219,6 +294,28 @@ void main() {
               startDate: DateTime(2026, 12, 24),
               endDate: DateTime(2026, 12, 24),
             ),
+          ),
+          AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+        ],
+      );
+
+      blocTest<AllEntriesBloc, AllEntriesState>(
+        'clears the amount search query too',
+        build: buildBloc,
+        act: (bloc) async {
+          bloc.add(const AllEntriesDataRequested());
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(const AllEntriesSearchQueryChanged('50'));
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(const AllEntriesFiltersCleared());
+        },
+        expect: () => [
+          const AllEntriesState(status: AllEntriesStatus.loading),
+          AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+          AllEntriesState(
+            status: AllEntriesStatus.success,
+            entries: [expenseEntry],
+            filter: const EntryFilter(searchQuery: '50'),
           ),
           AllEntriesState(status: AllEntriesStatus.success, entries: entries),
         ],

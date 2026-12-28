@@ -72,10 +72,10 @@ The feature follows the architecture in `docs/architecture.md`: presentation →
 | `lib/features/entries/data/repositories/entry_repository_impl.dart` | Wraps the data source with `BaseRepository.execute` so exceptions become `Failure`s. Owns a broadcast `StreamController` and emits one change notification after each successful add, update, or delete. |
 | `lib/features/entries/presentation/pages/all_entries_page.dart` | Creates `AllEntriesBloc` (including `WatchEntryChanges`) for the `/entries` route. |
 | `lib/features/entries/presentation/views/all_entries_view.dart` | Loading (`RotatingLogo`), error/retry, empty, filtered-empty, and list states for all entries; opens the edit sheet on tap and shows snackbars for non-null results. See `docs/features/all-entries.md`. |
-| `lib/features/entries/presentation/widgets/entries_filter_bar.dart` | Kind chips and date-range filter controls above the all-entries list. |
-| `lib/features/entries/domain/entities/entry_filter.dart` | Filter value object (kind, inclusive start/end dates). |
-| `lib/features/entries/domain/usecases/filter_entries.dart` | Pure kind + local-date filter applied to the loaded entries. |
-| `lib/features/entries/presentation/bloc/all_entries_bloc.dart` | Handles data requests and filter changes (`AllEntriesKindFilterChanged`, `AllEntriesDateRangeFilterChanged`, `AllEntriesFiltersCleared`), reapplying the filter after reloads. Subscribes to `WatchEntryChanges` and reloads on repository changes; cancels the subscription in `close()`. |
+| `lib/features/entries/presentation/widgets/entries_filter_bar.dart` | Amount search field, search/filter icon buttons, and collapsible kind/date filter controls above the all-entries list. |
+| `lib/features/entries/domain/entities/entry_filter.dart` | Filter value object (kind, inclusive start/end dates, amount search query). |
+| `lib/features/entries/domain/usecases/filter_entries.dart` | Pure amount-search + kind + local-date filter applied to the loaded entries. |
+| `lib/features/entries/presentation/bloc/all_entries_bloc.dart` | Handles data requests and filter changes (`AllEntriesKindFilterChanged`, `AllEntriesDateRangeFilterChanged`, `AllEntriesSearchQueryChanged`, `AllEntriesFiltersCleared`), reapplying the filter after reloads. Subscribes to `WatchEntryChanges` and reloads on repository changes; cancels the subscription in `close()`. |
 | `lib/features/entries/presentation/widgets/entry_payment_tile.dart` | Entry card used by the all-entries list. |
 | `lib/features/entries/presentation/pages/entry_form_sheet.dart` | Opens the add/edit sheet and returns `EntryFormResult?` (`saved`, `updated`, `deleted`, or `null`). |
 | `lib/app/router/app_routes.dart` / `app_router.dart` | Route path constants and branch routes: `/`, `/entries`, `/settings`. |

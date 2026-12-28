@@ -171,7 +171,72 @@ void main() {
       expect(find.text(AppStrings.noEntriesYet), findsOneWidget);
     });
 
-    testWidgets('renders the kind and date range filter controls', (
+    Future<void> openFilters(WidgetTester tester) async {
+      await tester.tap(find.byTooltip(AppStrings.filterEntriesTooltip));
+      await tester.pump();
+    }
+
+    testWidgets(
+      'renders search controls and reveals the filter chips from the filter button',
+      (tester) async {
+        await pumpView(
+          tester,
+          AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+        );
+
+        expect(find.text(AppStrings.searchAmountHint), findsOneWidget);
+        expect(find.byTooltip(AppStrings.searchEntriesTooltip), findsOneWidget);
+        expect(find.byTooltip(AppStrings.filterEntriesTooltip), findsOneWidget);
+        expect(find.byType(ChoiceChip), findsNothing);
+        expect(find.byType(FilterChip), findsNothing);
+        expect(find.text(AppStrings.clearFilters), findsNothing);
+
+        await openFilters(tester);
+
+        expect(find.byType(ChoiceChip), findsNWidgets(3));
+        expect(
+          find.widgetWithText(ChoiceChip, AppStrings.allKindsFilter),
+          findsOneWidget,
+        );
+        expect(
+          find.widgetWithText(ChoiceChip, AppStrings.incomeLabel),
+          findsOneWidget,
+        );
+        expect(
+          find.widgetWithText(ChoiceChip, AppStrings.expenseLabel),
+          findsOneWidget,
+        );
+        expect(find.byType(FilterChip), findsOneWidget);
+        expect(find.text(AppStrings.dateRangeFilter), findsOneWidget);
+        expect(find.text(AppStrings.clearFilters), findsNothing);
+
+        final allChip = tester.widget<ChoiceChip>(
+          find.widgetWithText(ChoiceChip, AppStrings.allKindsFilter),
+        );
+        expect(allChip.selected, isTrue);
+
+        await tester.tap(find.byTooltip(AppStrings.filterEntriesTooltip));
+        await tester.pump();
+        expect(find.byType(ChoiceChip), findsNothing);
+      },
+    );
+
+    testWidgets('search icon submits the typed amount query', (tester) async {
+      await pumpView(
+        tester,
+        AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+      );
+
+      await tester.enterText(find.byType(TextField), '500');
+      await tester.tap(find.byTooltip(AppStrings.searchEntriesTooltip));
+      await tester.pump();
+
+      verify(
+        () => bloc.add(const AllEntriesSearchQueryChanged('500')),
+      ).called(1);
+    });
+
+    testWidgets('keyboard search action submits the typed amount query', (
       tester,
     ) async {
       await pumpView(
@@ -179,27 +244,41 @@ void main() {
         AllEntriesState(status: AllEntriesStatus.success, entries: entries),
       );
 
-      expect(find.byType(ChoiceChip), findsNWidgets(3));
-      expect(
-        find.widgetWithText(ChoiceChip, AppStrings.allKindsFilter),
-        findsOneWidget,
-      );
-      expect(
-        find.widgetWithText(ChoiceChip, AppStrings.incomeLabel),
-        findsOneWidget,
-      );
-      expect(
-        find.widgetWithText(ChoiceChip, AppStrings.expenseLabel),
-        findsOneWidget,
-      );
-      expect(find.byType(FilterChip), findsOneWidget);
-      expect(find.text(AppStrings.dateRangeFilter), findsOneWidget);
-      expect(find.text(AppStrings.clearFilters), findsNothing);
+      await tester.enterText(find.byType(TextField), '50');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
 
-      final allChip = tester.widget<ChoiceChip>(
-        find.widgetWithText(ChoiceChip, AppStrings.allKindsFilter),
+      verify(
+        () => bloc.add(const AllEntriesSearchQueryChanged('50')),
+      ).called(1);
+    });
+
+    testWidgets('keeps only digits in the amount search field', (tester) async {
+      await pumpView(
+        tester,
+        AllEntriesState(status: AllEntriesStatus.success, entries: entries),
       );
-      expect(allChip.selected, isTrue);
+
+      await tester.enterText(find.byType(TextField), '5a0b0');
+
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller!.text, '500');
+    });
+
+    testWidgets('prefills the search field from the active filter', (
+      tester,
+    ) async {
+      await pumpView(
+        tester,
+        AllEntriesState(
+          status: AllEntriesStatus.success,
+          entries: [expenseEntry],
+          filter: const EntryFilter(searchQuery: '50'),
+        ),
+      );
+
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller!.text, '50');
     });
 
     testWidgets('tapping kind chips dispatches the kind filter events', (
@@ -209,6 +288,7 @@ void main() {
         tester,
         AllEntriesState(status: AllEntriesStatus.success, entries: entries),
       );
+      await openFilters(tester);
 
       await tester.tap(find.text(AppStrings.incomeLabel));
       await tester.pump();
@@ -231,6 +311,7 @@ void main() {
           filter: EntryFilter(kind: EntryKind.income),
         ),
       );
+      await openFilters(tester);
 
       await tester.tap(find.text(AppStrings.allKindsFilter));
       await tester.pump();
@@ -251,6 +332,9 @@ void main() {
           filter: filter,
         ),
       );
+
+      expect(find.text(AppStrings.clearFilters), findsNothing);
+      await openFilters(tester);
 
       expect(find.text(AppStrings.clearFilters), findsOneWidget);
       expect(
@@ -287,6 +371,7 @@ void main() {
 
       expect(find.text(AppStrings.noMatchingEntries), findsOneWidget);
       expect(find.text(AppStrings.noEntriesYet), findsNothing);
+      await openFilters(tester);
       expect(find.text(AppStrings.clearFilters), findsOneWidget);
     });
 
@@ -297,6 +382,7 @@ void main() {
         tester,
         AllEntriesState(status: AllEntriesStatus.success, entries: entries),
       );
+      await openFilters(tester);
 
       await tester.tap(find.text(AppStrings.dateRangeFilter));
       await tester.pumpAndSettle();
@@ -429,7 +515,13 @@ void main() {
 
       expect(find.text(AppStrings.editEntryTitle), findsOneWidget);
       expect(find.text(AppStrings.categoryLabel), findsNothing);
-      final noteField = tester.widget<TextField>(find.byType(TextField));
+      final noteField = tester.widget<TextField>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is TextField &&
+              widget.decoration?.labelText == AppStrings.noteLabel,
+        ),
+      );
       expect(noteField.controller!.text, 'consultation');
     });
   });
