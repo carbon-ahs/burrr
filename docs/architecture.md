@@ -21,7 +21,7 @@ and contracts see `README.md`.
 | Works fully offline | SQLite is the source of truth; no feature needs the network to read or write entries. |
 | Fast, low-friction entry | One bottom sheet with a custom keypad and quick-add chips; form logic lives in a dedicated Bloc. |
 | User data survives updates | Versioned migrations, automatic file backup before upgrade, restore on failure, plus CSV export/import. |
-| Sync can be added later without a rewrite | Outbox table, soft deletes, UUID primary keys, and timestamps from day one. |
+| Sync can be added later without a rewrite | Outbox table with delete tombstones, UUID primary keys, and timestamps from day one. |
 | Human-readable code | Feature-first layout, small classes, explicit boundaries, no clever abstractions. |
 | Testable | Business logic sits in domain and blocs; data sources and blocs are tested with fakes/mocks. |
 | Android-first, cross-platform later | Domain and presentation contain no platform-specific code; storage is behind repository interfaces. |
@@ -187,8 +187,8 @@ Forbidden:
 - **Entities:** immutable value objects built with `Equatable`; pure Dart. Examples:
   - `MoneyEntry`: id, amount (positive whole BDT), kind (`income` / `expense`), categoryId
     (nullable; required for expense, null for income), categoryName (populated by list joins,
-    not stored on the row), occurredAt, note, paymentMode, createdAt, updatedAt, deletedAt.
-  - `ExpenseCategory`: id, name, createdAt, updatedAt, deletedAt; `othersId = 1` and `isOthers`.
+    not stored on the row), occurredAt, note, paymentMode, createdAt, updatedAt.
+  - `ExpenseCategory`: id, name, createdAt, updatedAt; `othersId = 1` and `isOthers`.
   - `AppThemePreference` (`light` / `dark`) and `DefaultEntryKind` (`income` / `expense`):
     settings-only enums kept separate from entries `EntryKind` so feature domains do not depend
     on each other; presentation maps `DefaultEntryKind` to `EntryKind` when opening the form.
@@ -200,8 +200,8 @@ Forbidden:
   - `AddEntry` — validates the entry (including kind/category rules), calls `EntryRepository.add`.
   - `UpdateEntry` — validates, treats an unchanged save as a no-op (returns original without
     calling the repository), otherwise refreshes `updatedAt` from the injected clock and updates.
-  - `DeleteEntry` — soft-deletes an entry using the injected clock.
-  - `GetRecentEntries` / `GetAllEntries` — latest `limit` active entries / every active entry.
+  - `DeleteEntry` — deletes an entry permanently using the injected clock for the outbox timestamp.
+  - `GetRecentEntries` / `GetAllEntries` — latest `limit` entries / every entry.
   - `WatchEntryChanges` — exposes the `EntryRepository.watchChanges()` invalidation stream so
     page blocs can reload after entry writes without depending on each other.
   - `GetExpenseCategories` / `AddExpenseCategory` / `RenameExpenseCategory` /
@@ -218,9 +218,9 @@ Forbidden:
   prevents storage details from leaking into the domain.
 - **Local data sources** own SQL. Example: `EntryLocalDataSource` takes the `AppDatabase`,
   performs queries, and throws `DatabaseException`/`ValidationException` on failures. It joins
-  `expense_categories` for list reads, verifies an active category when writing expenses, and
+  `expense_categories` for list reads, verifies the category exists when writing expenses, and
   performs entry + outbox writes in one transaction. `ExpenseCategoryLocalDataSource` enforces
-  protected `Others`, active-name uniqueness (case-insensitive), and in-use delete blocking
+  protected `Others`, name uniqueness (case-insensitive), and in-use delete blocking
   inside the delete transaction.
 - **Repository implementations** extend `BaseRepository`, accept data sources, call
   `execute(...)`, validate input where appropriate, and translate exceptions (including
@@ -345,7 +345,6 @@ with their codecs.
 | `category_id` | INTEGER NULL | expense category id; CHECK: NULL for income, required for expense |
 | `created_at` | INTEGER NOT NULL | ms since epoch |
 | `updated_at` | INTEGER NOT NULL | ms since epoch |
-| `deleted_at` | INTEGER NULL | soft delete marker |
 
 Indexes: `idx_entries_occurred_at (occurred_at)` and `idx_entries_category_id (category_id)`.
 
@@ -354,14 +353,13 @@ Indexes: `idx_entries_occurred_at (occurred_at)` and `idx_entries_category_id (c
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | INTEGER PK AUTOINCREMENT | `Others` seeded at id `1`; user categories get id >= 2 |
-| `name` | TEXT NOT NULL | trimmed; unique among active rows case-insensitively |
+| `name` | TEXT NOT NULL | trimmed; unique case-insensitively |
 | `created_at` | INTEGER NOT NULL | ms since epoch (seed uses `0`) |
 | `updated_at` | INTEGER NOT NULL | ms since epoch (seed uses `0`) |
-| `deleted_at` | INTEGER NULL | soft delete marker |
 
-- Seed row: `(1, 'Others', 0, 0, NULL)` with no outbox row.
-- Partial unique index `idx_expense_categories_name` on `name COLLATE NOCASE WHERE deleted_at IS
-  NULL`; names of soft-deleted categories can be reused.
+- Seed row: `(1, 'Others', 0, 0)` with no outbox row.
+- Unique index `idx_expense_categories_name` on `name COLLATE NOCASE`. Deleting an unused
+  category removes its row, so its name can be reused.
 - No `is_default` column. `Others` is protected and cannot be renamed or deleted.
 
 **`sync_outbox`**
@@ -381,23 +379,23 @@ Index: `idx_sync_outbox_entity (entity_type, entity_id)`.
 ### Write rules
 
 - Every entry create/update appends an outbox row (`entity_type = entry`, `operation = upsert`)
-  in the same SQLite transaction as the entry change. Deleting an entry writes a soft delete
-  (`deleted_at`, `updated_at`) and appends an outbox `delete` row in the same transaction.
-- Updating or deleting an entry that is missing or already soft-deleted fails with
-  `EntryNotFoundException` -> `EntryNotFoundFailure`.
+  in the same SQLite transaction as the entry change. Deleting an entry permanently removes its
+  row and appends an outbox `delete` row (timestamped with the delete time) in the same
+  transaction.
+- Updating or deleting an entry that does not exist fails with `EntryNotFoundException` ->
+  `EntryNotFoundFailure`.
 - Updating an entry with unchanged normalized field values is a no-op handled in `UpdateEntry`:
   no repository call, no database write, no outbox row, and `updated_at` stays unchanged.
 - Category add/rename writes the row and appends an outbox `upsert` (`entity_type =
-  expense_category`, `entity_id` = category id as text) in one transaction; delete soft-deletes
-  the category and appends an outbox `delete` row in the same transaction.
+  expense_category`, `entity_id` = category id as text) in one transaction; delete removes the
+  category row and appends an outbox `delete` row in the same transaction.
 - Category writes enforce trimmed non-empty names of at most 40 characters, case-insensitive
-  uniqueness among active categories, active-row existence, and protection of `Others`.
-- Deleting a category is blocked while any `entries` row references it—including soft-deleted
-  rows—with `CategoryInUseException(entryCount)` -> `CategoryInUseFailure(entryCount)`.
-- Saving an expense verifies that its category exists and is active inside the entry write
-  transaction.
-- All normal reads filter `deleted_at IS NULL`; list queries LEFT JOIN `expense_categories` to
-  expose the category name without storing it on the entry row.
+  uniqueness, row existence, and protection of `Others`.
+- Deleting a category is blocked while any `entries` row references it with
+  `CategoryInUseException(entryCount)` -> `CategoryInUseFailure(entryCount)`.
+- Saving an expense verifies that its category exists inside the entry write transaction.
+- List queries LEFT JOIN `expense_categories` to expose the category name without storing it on
+  the entry row.
 - Sorting is by `occurred_at` (with `created_at` as a stable tiebreaker): newest first for
   recent/all lists, oldest first for range queries.
 
@@ -406,9 +404,10 @@ Index: `idx_sync_outbox_entity (entity_type, entity_id)`.
 - Migrations are an ordered immutable list of `(version, statements)`.
 - New schema changes append a new version. Existing shipped migrations are never edited or
   reordered.
-- Expense tracking was added by editing version 1 directly before release (no users yet), so
-  schema version remains `1`. Development devices that already created the older version 1
-  database must clear app data once; any future schema change adds version `2` and later.
+- Expense tracking and soft-delete removal were edited into version 1 directly before release
+  (there are no users yet), so schema version remains `1`. Development devices with an older
+  version 1 database must clear app data once. Future schema changes append version `2` and
+  later.
 - `DatabaseMigrations` runs only versions greater than the current `user_version`.
 
 ### Data safety on upgrade
@@ -432,7 +431,7 @@ retained. Restoring happens only when a backup was taken during the current open
 The MVP has no networking. The design leaves a clean seam:
 
 - Server-assignable identity: UUID primary keys.
-- Deletion propagation: soft deletes with timestamps.
+- Deletion propagation: permanent local deletes recorded as outbox `delete` rows with timestamps.
 - Change tracking: `sync_outbox` rows written transactionally on every local mutation of user
   data (entry and `expense_category` create/update/delete). The in-process
   `EntryRepository.watchChanges()` stream is separate and only notifies same-isolate page blocs;
@@ -472,7 +471,7 @@ Every Bloc/Cubit follows the installed bloc skill in `.agents/skills/bloc`.
 | --- | --- | --- |
 | `EntryFormBloc` | Bloc | Implemented. Loads expense categories; handles amount entry via keypad/chips, Income/Expense kind, category selection, inline category creation, date-time, payment mode, note, validation, and add/update/delete submission. Emits `EntryFormResult` so the sheet closes with `saved`, `updated`, or `deleted`. |
 | `DashboardBloc` | Bloc | Implemented. Loads the last-7-days `WeeklySummary` (summary cards + daily series) and the 3 most recent entries; subscribes to `WatchEntryChanges` and reloads on repository changes. Range selector is planned. |
-| `AllEntriesBloc` | Bloc | Implemented. Loads every active entry for `/entries`, keeps the rows in memory, filters them through `FilterEntries` by amount search, kind, and inclusive local date range, sorts them through `SortEntries` by date order, and reloads (keeping the active filter and sort order) when `WatchEntryChanges` reports a change. |
+| `AllEntriesBloc` | Bloc | Implemented. Loads every entry for `/entries`, keeps the rows in memory, filters them through `FilterEntries` by amount search, kind, and inclusive local date range, sorts them through `SortEntries` by date order, and reloads (keeping the active filter and sort order) when `WatchEntryChanges` reports a change. |
 | `ExpenseCategoriesBloc` | Bloc | Implemented. Loads categories and handles add/rename/delete with per-dialog action status/failure; updates the list after successful repository writes and clears action results when dialogs open or close. |
 | `ImportExportBloc` (or `BackupBloc`) | Bloc | Planned. Export creation/sharing and CSV import file selection → preview → commit flow. |
 | `ThemeCubit` | Cubit | Implemented. Current `ThemeState`; loads from and persists to `SharedPreferences` through `ThemeRepository` and use cases. Provided above `MaterialApp.router`. |
@@ -500,7 +499,7 @@ unit-tested without widgets.
 - Quick-add chip row (`+1000`, `+500`, `+200`, `+100`, `+50` BDT) appears only while **Income**
   is selected; selecting **Expense** hides it and shows the category row (dropdown + compact
   **New category** action) instead.
-- Expense category row: a **Category** dropdown listing `Others` plus active categories and a
+- Expense category row: a **Category** dropdown listing `Others` plus your categories and a
   compact **New category** action that opens the shared `CategoryNameDialog`. A successful
   inline add selects the new category; loading failures show an inline retry.
 - Date/time picker chip (defaults to now), payment mode dropdown (defaults to Cash), optional
@@ -508,7 +507,7 @@ unit-tested without widgets.
 - Title row has top-right icon actions: a filled check `IconButton` (tooltip "Save entry" or
   "Update entry", spinner while saving) and, in edit mode, a trash `IconButton` (tooltip "Delete
   entry") beside it. There are no bottom Save/Delete text buttons. Delete opens a confirmation
-  dialog and soft-deletes on confirm.
+  dialog and deletes the entry on confirm.
 - Custom in-sheet numeric keypad (digits, `00`, backspace, clear) with compact 48 px button
   height so the system keyboard does not cover the layout.
 - Save action dispatches `EntryFormSubmitted`; validation errors come from state. Saving an edit
@@ -524,7 +523,7 @@ unit-tested without widgets.
 - **Last 7 days** card with a Syncfusion two-line chart of income and expense totals per local
   calendar day ending today; empty days are zero, the axis shows weekday names and compact Taka
   labels, and tapping a point shows a tooltip.
-- **Recent entries** list of the 3 newest active entries with signed amount, category (for
+- **Recent entries** list of the 3 newest entries with signed amount, category (for
   expenses), note, payment mode, and time, plus a **See all** button that navigates to
   `/entries`. Tapping a row opens the edit/delete sheet prefilled with that entry.
 - Loading/error states with retry; after a successful add/update/delete the repository change
@@ -536,7 +535,7 @@ unit-tested without widgets.
 
 ### All entries
 
-- Implemented at `/entries` (also reached from **See all**). Shows every active entry, newest
+- Implemented at `/entries` (also reached from **See all**). Shows every entry, newest
   first by default, using the shared `EntryPaymentTile` (signed amount and date/time, plus
   entry-type icon).
 - Top bar: an amount search field (placeholder **Search amount**, digits only) that searches
@@ -553,7 +552,7 @@ unit-tested without widgets.
 
 ### Expense categories
 
-- Implemented at `/settings/expense-categories`. Lists active categories ordered by id, with
+- Implemented at `/settings/expense-categories`. Lists categories ordered by id, with
   **Others** locked and non-Others rows offering rename/delete actions.
 - Add (FAB) and rename use the shared `CategoryNameDialog`; delete shows a confirmation dialog.
   In-use deletions keep the dialog open and show the count-aware message. Inline feedback covers
@@ -597,10 +596,9 @@ unit-tested without widgets.
 ### Format (version 1 — baseline to extend)
 
 Header columns:
-`version,id,amount,occurred_at,payment_mode,note,created_at,updated_at,deleted_at`.
+`version,id,amount,occurred_at,payment_mode,note,created_at,updated_at`.
 
-- `amount` is a whole BDT integer; timestamps are ISO-8601 UTC; empty `deleted_at` for active
-  rows. Export excludes soft-deleted rows (entries and the extension for categories).
+- `amount` is a whole BDT integer; timestamps are ISO-8601 UTC.
 - Header row is mandatory. Parsing is by column name, ignoring unknown columns and tolerating
   any column order.
 - Required columns: `version`, `id`, `amount`, `occurred_at`. Optional missing columns get
@@ -628,7 +626,7 @@ Header columns:
    invalid rows; list validation errors; allow cancel or confirm.
 5. **Commit:** in one SQLite transaction insert/update valid entries (and categories) using
    last-write-wins by `updated_at`, append outbox rows, and report a result summary.
-6. **Export:** query active entries (and the categories they need) in the selected scope, write
+6. **Export:** query entries (and the categories they need) in the selected scope, write
    the versioned CSV, and share it through the platform share sheet.
 
 The CSV codec, version upgrader, validator, and preview computation are pure Dart and unit
@@ -644,7 +642,7 @@ tested; file picking and sharing are thin service wrappers around plugins.
 | Dashboard calculations | Pure unit tests for the seven-day window, bounds, daily buckets, and totals/net. |
 | Repositories | Unit tests against temporary SQLite via `sqflite_common_ffi`; `EntryRepositoryImpl` change stream emits once per successful add/update/delete only after the write and never on failure. |
 | Data sources | Tests through the real database wrapper using `sqflite_common_ffi`: entry kind/category checks, category joins, unique/in-use/Others rules, transactional outbox writes and rollback. |
-| Migrations & backups | Tests that verify the version 1 schema/seed/indexes, create an old-version database, upgrade, verify data, force a failing upgrade and verify restore. |
+| Migrations & backups | Tests that verify the version 1 schema/seed/indexes, exercise `onUpgrade` ordering, force a failing upgrade and verify restore. |
 | CSV codec | Planned: round-trip, reordered columns, unknown extra columns, missing required columns, bad rows, version newer/older, quoting/escaping. |
 | Blocs/Cubits | `blocTest()` per handler/method covering success and failure states, including category dialogs and change-stream reload subscriptions. |
 | Pages/Views | Widget tests with mocked blocs (via `MockBloc`/`MockCubit`) for key states of the entry sheet, dashboard, all entries, categories, and settings. |

@@ -146,7 +146,6 @@ class ExpenseCategoriesBloc
                 name: trimmedName,
                 createdAt: category.createdAt,
                 updatedAt: category.updatedAt,
-                deletedAt: category.deletedAt,
               )
             else
               category,

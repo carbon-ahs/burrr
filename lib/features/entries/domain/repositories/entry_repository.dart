@@ -7,22 +7,22 @@ abstract class EntryRepository {
   /// Persists a new [entry] and records it in the sync outbox.
   Future<Either<Failure, Unit>> add(MoneyEntry entry);
 
-  /// Updates an active [entry] and records it in the sync outbox.
+  /// Updates [entry] and records it in the sync outbox.
   Future<Either<Failure, Unit>> update(MoneyEntry entry);
 
-  /// Soft-deletes the entry [id] and records it in the sync outbox.
+  /// Deletes the entry [id] and records it in the sync outbox.
   Future<Either<Failure, Unit>> delete({
     required String id,
     required DateTime deletedAt,
   });
 
-  /// All active entries, newest first.
+  /// All entries, newest first.
   Future<Either<Failure, List<MoneyEntry>>> getAll();
 
-  /// Up to [limit] active entries, newest first.
+  /// Up to [limit] entries, newest first.
   Future<Either<Failure, List<MoneyEntry>>> getRecent({required int limit});
 
-  /// Active entries with `start <= occurredAt < end`, oldest first.
+  /// Entries with `start <= occurredAt < end`, oldest first.
   Future<Either<Failure, List<MoneyEntry>>> getInRange({
     required DateTime start,
     required DateTime end,

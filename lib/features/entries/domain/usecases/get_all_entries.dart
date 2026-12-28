@@ -3,7 +3,7 @@ import 'package:burrr/features/entries/domain/entities/money_entry.dart';
 import 'package:burrr/features/entries/domain/repositories/entry_repository.dart';
 import 'package:dartz/dartz.dart';
 
-/// Returns every active entry, newest first.
+/// Returns every entry, newest first.
 class GetAllEntries {
   const GetAllEntries(this._repository);
 

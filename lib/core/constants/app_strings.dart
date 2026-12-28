@@ -76,6 +76,8 @@ abstract final class AppStrings {
   static const String dateRangeFilter = 'Date range';
   static const String applyFilters = 'Apply';
   static const String noMatchingEntries = 'No entries match these filters';
+  static const String noMatchingEntriesImageLabel =
+      'No matching entries illustration';
 
   // Bottom navigation
   static const String navEntries = 'Entries';

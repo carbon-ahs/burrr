@@ -31,7 +31,7 @@ final class CategoryInUseException extends AppException {
   final int entryCount;
 }
 
-/// Thrown when an entry to update or delete is missing or soft-deleted.
+/// Thrown when an entry to update or delete does not exist.
 final class EntryNotFoundException extends AppException {
   const EntryNotFoundException(super.message);
 }

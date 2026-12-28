@@ -12,7 +12,7 @@ import 'package:burrr/features/entries/presentation/bloc/all_entries_state.dart'
 
 import '../../domain/usecases/watch_entry_changes.dart';
 
-/// Loads every active payment and filters it for the "See all" page.
+/// Loads every payment and filters it for the "See all" page.
 class AllEntriesBloc extends Bloc<AllEntriesEvent, AllEntriesState> {
   final WatchEntryChanges _watchEntryChanges;
 

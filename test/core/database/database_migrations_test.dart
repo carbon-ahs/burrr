@@ -72,7 +72,7 @@ void main() {
       expect(entry['kind'], 'income');
       expect(entry['category_id'], isNull);
       expect(entry['note'], isNull);
-      expect(entry['deleted_at'], isNull);
+      expect(entry.containsKey('deleted_at'), isFalse);
     });
 
     test('seeds Others with id 1 and no outbox row', () async {
@@ -86,12 +86,11 @@ void main() {
       expect(others[ExpenseCategoryColumns.name], 'Others');
       expect(others[ExpenseCategoryColumns.createdAt], 0);
       expect(others[ExpenseCategoryColumns.updatedAt], 0);
-      expect(others[ExpenseCategoryColumns.deletedAt], isNull);
 
       expect(await database.query('sync_outbox'), isEmpty);
     });
 
-    test('expense_categories has no is_default column', () async {
+    test('expense_categories has no is_default or deleted_at column', () async {
       final database = await openStandardDatabase();
       addTearDown(database.close);
 
@@ -101,10 +100,18 @@ void main() {
       final names = columns.map((row) => row['name']).toList();
 
       expect(names, isNot(contains('is_default')));
-      expect(
-        names,
-        containsAll(['id', 'name', 'created_at', 'updated_at', 'deleted_at']),
-      );
+      expect(names, isNot(contains('deleted_at')));
+      expect(names, containsAll(['id', 'name', 'created_at', 'updated_at']));
+    });
+
+    test('entries has no deleted_at column', () async {
+      final database = await openStandardDatabase();
+      addTearDown(database.close);
+
+      final columns = await database.rawQuery('PRAGMA table_info(entries)');
+      final names = columns.map((row) => row['name']).toList();
+
+      expect(names, isNot(contains('deleted_at')));
     });
 
     test('a new category gets an autoincrement id of at least 2', () async {
@@ -120,11 +127,11 @@ void main() {
       expect(id, greaterThanOrEqualTo(2));
     });
 
-    test('active category names are unique case-insensitively', () async {
+    test('category names are unique case-insensitively', () async {
       final database = await openStandardDatabase();
       addTearDown(database.close);
 
-      Future<int> insertActive(String name) {
+      Future<int> insertCategory(String name) {
         return database.insert('expense_categories', {
           'name': name,
           'created_at': 100,
@@ -132,19 +139,19 @@ void main() {
         });
       }
 
-      await insertActive('Food');
+      await insertCategory('Food');
 
       await expectLater(
-        insertActive('food'),
+        insertCategory('food'),
         throwsA(isA<DatabaseException>()),
       );
       await expectLater(
-        insertActive('others'),
+        insertCategory('others'),
         throwsA(isA<DatabaseException>()),
       );
     });
 
-    test('soft-deleted category names can be reused', () async {
+    test('deleted category names can be reused', () async {
       final database = await openStandardDatabase();
       addTearDown(database.close);
 
@@ -152,8 +159,12 @@ void main() {
         'name': 'Food',
         'created_at': 100,
         'updated_at': 100,
-        'deleted_at': 200,
       });
+      await database.delete(
+        'expense_categories',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
 
       final reusedId = await database.insert('expense_categories', {
         'name': 'Food',

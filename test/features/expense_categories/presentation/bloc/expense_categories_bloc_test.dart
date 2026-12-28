@@ -66,7 +66,7 @@ void main() {
 
     group('ExpenseCategoriesStarted', () {
       blocTest<ExpenseCategoriesBloc, ExpenseCategoriesState>(
-        'emits loading then success with active categories',
+        'emits loading then success with categories',
         setUp: () {
           when(() => getExpenseCategories()).thenAnswer(
             (_) async => Right<Failure, List<ExpenseCategory>>([

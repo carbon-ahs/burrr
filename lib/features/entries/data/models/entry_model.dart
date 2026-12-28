@@ -16,7 +16,6 @@ class EntryModel {
     this.categoryId,
     this.categoryName,
     this.note,
-    this.deletedAt,
   });
 
   factory EntryModel.fromEntity(MoneyEntry entry) {
@@ -31,7 +30,6 @@ class EntryModel {
       note: entry.note,
       createdAt: entry.createdAt,
       updatedAt: entry.updatedAt,
-      deletedAt: entry.deletedAt,
     );
   }
 
@@ -49,9 +47,6 @@ class EntryModel {
       note: map[EntryColumns.note] as String?,
       createdAt: _dateTimeFromMilliseconds(map[EntryColumns.createdAt]),
       updatedAt: _dateTimeFromMilliseconds(map[EntryColumns.updatedAt]),
-      deletedAt: map[EntryColumns.deletedAt] == null
-          ? null
-          : _dateTimeFromMilliseconds(map[EntryColumns.deletedAt]),
     );
   }
 
@@ -65,7 +60,6 @@ class EntryModel {
   final String? note;
   final DateTime createdAt;
   final DateTime updatedAt;
-  final DateTime? deletedAt;
 
   /// Row values persisted to `entries`. [categoryName] is read-only.
   Map<String, Object?> toDatabaseMap() {
@@ -79,7 +73,6 @@ class EntryModel {
       EntryColumns.note: note,
       EntryColumns.createdAt: createdAt.millisecondsSinceEpoch,
       EntryColumns.updatedAt: updatedAt.millisecondsSinceEpoch,
-      EntryColumns.deletedAt: deletedAt?.millisecondsSinceEpoch,
     };
   }
 
@@ -95,7 +88,6 @@ class EntryModel {
       note: note,
       createdAt: createdAt,
       updatedAt: updatedAt,
-      deletedAt: deletedAt,
     );
   }
 

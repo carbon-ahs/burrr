@@ -1,5 +1,6 @@
 import 'package:bloc_test/bloc_test.dart';
 import 'package:burrr/app/widgets/rotating_logo.dart';
+import 'package:burrr/core/constants/app_assets.dart';
 import 'package:burrr/core/constants/app_strings.dart';
 import 'package:burrr/core/di/injection.dart';
 import 'package:burrr/core/error/failures.dart';
@@ -170,6 +171,7 @@ void main() {
       );
 
       expect(find.text(AppStrings.noEntriesYet), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
     });
 
     Future<void> openFilters(WidgetTester tester) async {
@@ -448,6 +450,11 @@ void main() {
 
       expect(find.text(AppStrings.noMatchingEntries), findsOneWidget);
       expect(find.text(AppStrings.noEntriesYet), findsNothing);
+      final image = tester.widget<Image>(find.byType(Image));
+      expect(
+        (image.image as AssetImage).assetName,
+        AppAssets.brokenDentalTools,
+      );
     });
 
     testWidgets('tapping the date range chip opens the range picker', (

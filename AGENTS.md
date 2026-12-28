@@ -117,30 +117,30 @@ Dependency direction: `presentation -> domain <- data`. Register dependencies in
   upgrade throws. Keep this behavior intact.
 - Every table write that changes user data also appends a `sync_outbox` row in the same
   transaction.
-- Deletes are soft deletes (`deleted_at`), and normal queries filter `deleted_at IS NULL`.
+- Deletes are permanent (`DELETE` from the table); there is no `deleted_at` column.
 
 ### Current schema (version 1)
 
 - `entries`: `id` (UUID text PK), `amount` (int, positive whole BDT; `kind` decides sign),
   `occurred_at` (ms epoch), `note` (nullable), `payment_mode` (`cash` / `card` / `mobileBanking`),
   `kind` (`income` / `expense`; defaults to `income`), `category_id` (nullable int; NULL for
-  income, required for expense—enforced by CHECK), `created_at`, `updated_at`, `deleted_at`.
+  income, required for expense—enforced by CHECK), `created_at`, `updated_at`.
   Indexes on `occurred_at` and `category_id`.
 - `expense_categories`: `id` (int PK AUTOINCREMENT; seeded `Others` at id `1`, timestamps `0`),
-  `name` (trimmed; case-insensitive unique among active rows via partial index),
-  `created_at`, `updated_at`, `deleted_at`. No `is_default` column. `Others` cannot be renamed or
-  deleted. Deleting a category is blocked while ANY `entries` row references it (including
-  soft-deleted entries) → `CategoryInUseException(entryCount)` → `CategoryInUseFailure(entryCount)`.
+  `name` (trimmed; case-insensitive unique via full unique index), `created_at`, `updated_at`.
+  No `is_default` column. `Others` cannot be renamed or deleted. Deleting a category is blocked
+  while ANY `entries` row references it → `CategoryInUseException(entryCount)` →
+  `CategoryInUseFailure(entryCount)`.
 - `sync_outbox`: `id`, `entity_type` (`entry` / `expense_category`), `entity_id` (UUID or category
   id as text), `operation` (`upsert` / `delete`), `created_at`, `attempt_count`, `last_error`.
 - Every entry or category write appends its outbox row in the same transaction. Deleting an entry
-  is a soft delete; editing an entry with no changed field values is a no-op (no write, no outbox
+  removes its row; editing an entry with no changed field values is a no-op (no write, no outbox
   row, `updated_at` unchanged).
 
 ## CSV rules
 
 - Current CSV version is 1. Header columns:
-  `version,id,amount,occurred_at,payment_mode,note,created_at,updated_at,deleted_at`.
+  `version,id,amount,occurred_at,payment_mode,note,created_at,updated_at`.
 - CSV data transfer is not implemented yet; when it is built, extend version 1 to carry `kind` and
   category data before shipping.
 - Parse by column name; ignore unknown columns; do not rely on column order.
@@ -148,7 +148,6 @@ Dependency direction: `presentation -> domain <- data`. Register dependencies in
   versions go through an upgrade chain.
 - Validate rows individually with row numbers; show a preview before committing.
 - Commit an import in one transaction with last-write-wins by `updated_at`.
-- Never export soft-deleted rows.
 
 ## Testing standard
 

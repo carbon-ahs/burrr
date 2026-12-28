@@ -4,7 +4,7 @@ import 'package:dartz/dartz.dart';
 
 /// Contract for storing and reading expense categories.
 abstract class ExpenseCategoryRepository {
-  /// All active categories ordered by id ascending (Others first).
+  /// All categories ordered by id ascending (Others first).
   Future<Either<Failure, List<ExpenseCategory>>> getAll();
 
   /// Inserts a new category and returns it with its generated id.
@@ -13,14 +13,14 @@ abstract class ExpenseCategoryRepository {
     required DateTime now,
   });
 
-  /// Renames an active user category and records it in the sync outbox.
+  /// Renames a user category and records it in the sync outbox.
   Future<Either<Failure, Unit>> rename({
     required int id,
     required String name,
     required DateTime now,
   });
 
-  /// Soft-deletes an unused user category and records it in the sync outbox.
+  /// Deletes an unused user category and records it in the sync outbox.
   Future<Either<Failure, Unit>> delete({
     required int id,
     required DateTime now,

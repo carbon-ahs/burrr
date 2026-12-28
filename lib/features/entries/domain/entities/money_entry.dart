@@ -15,7 +15,6 @@ class MoneyEntry extends Equatable {
     this.categoryId,
     this.categoryName,
     this.note,
-    this.deletedAt,
   });
 
   /// UUID v4 identifier generated on the device.
@@ -45,11 +44,6 @@ class MoneyEntry extends Equatable {
 
   final DateTime updatedAt;
 
-  /// Soft delete marker. `null` while the entry is active.
-  final DateTime? deletedAt;
-
-  bool get isDeleted => deletedAt != null;
-
   bool get isIncome => kind == EntryKind.income;
 
   bool get isExpense => kind == EntryKind.expense;
@@ -66,6 +60,5 @@ class MoneyEntry extends Equatable {
     note,
     createdAt,
     updatedAt,
-    deletedAt,
   ];
 }

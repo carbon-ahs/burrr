@@ -13,13 +13,12 @@ class ExpenseCategoryLocalDataSource {
 
   final AppDatabase _appDatabase;
 
-  /// All active categories ordered by id ascending.
+  /// All categories ordered by id ascending.
   Future<List<ExpenseCategory>> getCategories() async {
     try {
       final database = await _appDatabase.database;
       final rows = await database.query(
         DatabaseTables.expenseCategories,
-        where: '${ExpenseCategoryColumns.deletedAt} IS NULL',
         orderBy: '${ExpenseCategoryColumns.id} ASC',
       );
       return rows
@@ -64,7 +63,7 @@ class ExpenseCategoryLocalDataSource {
     }
   }
 
-  /// Renames an active user category and appends its outbox row.
+  /// Renames a user category and appends its outbox row.
   Future<void> updateCategoryName({
     required int id,
     required String name,
@@ -77,7 +76,7 @@ class ExpenseCategoryLocalDataSource {
     try {
       final database = await _appDatabase.database;
       await database.transaction((transaction) async {
-        await _ensureActiveCategory(transaction, id);
+        await _ensureCategoryExists(transaction, id);
         await _ensureUniqueName(transaction, normalizedName, exceptId: id);
         await transaction.update(
           DatabaseTables.expenseCategories,
@@ -85,9 +84,7 @@ class ExpenseCategoryLocalDataSource {
             ExpenseCategoryColumns.name: normalizedName,
             ExpenseCategoryColumns.updatedAt: now.millisecondsSinceEpoch,
           },
-          where:
-              '${ExpenseCategoryColumns.id} = ? '
-              'AND ${ExpenseCategoryColumns.deletedAt} IS NULL',
+          where: '${ExpenseCategoryColumns.id} = ?',
           whereArgs: [id],
         );
         await _appendOutbox(
@@ -102,10 +99,10 @@ class ExpenseCategoryLocalDataSource {
     }
   }
 
-  /// Soft-deletes an unused user category and appends its outbox row.
+  /// Deletes an unused user category and appends its outbox row.
   ///
-  /// Entries that reference the category, including soft-deleted entries,
-  /// block deletion with [CategoryInUseException].
+  /// Entries that reference the category block deletion with
+  /// [CategoryInUseException].
   Future<void> deleteCategory({required int id, required DateTime now}) async {
     if (id == ExpenseCategory.othersId) {
       throw const ValidationException('Others cannot be deleted');
@@ -113,7 +110,7 @@ class ExpenseCategoryLocalDataSource {
     try {
       final database = await _appDatabase.database;
       await database.transaction((transaction) async {
-        await _ensureActiveCategory(transaction, id);
+        await _ensureCategoryExists(transaction, id);
         final countRows = await transaction.rawQuery(
           'SELECT COUNT(*) AS count FROM ${DatabaseTables.entries} '
           'WHERE ${EntryColumns.categoryId} = ?',
@@ -123,16 +120,9 @@ class ExpenseCategoryLocalDataSource {
         if (entryCount > 0) {
           throw CategoryInUseException(entryCount);
         }
-        final timestamp = now.millisecondsSinceEpoch;
-        await transaction.update(
+        await transaction.delete(
           DatabaseTables.expenseCategories,
-          {
-            ExpenseCategoryColumns.deletedAt: timestamp,
-            ExpenseCategoryColumns.updatedAt: timestamp,
-          },
-          where:
-              '${ExpenseCategoryColumns.id} = ? '
-              'AND ${ExpenseCategoryColumns.deletedAt} IS NULL',
+          where: '${ExpenseCategoryColumns.id} = ?',
           whereArgs: [id],
         );
         await _appendOutbox(
@@ -166,8 +156,7 @@ class ExpenseCategoryLocalDataSource {
     final rows = await transaction.rawQuery(
       'SELECT ${ExpenseCategoryColumns.id} FROM '
       '${DatabaseTables.expenseCategories} '
-      'WHERE ${ExpenseCategoryColumns.deletedAt} IS NULL '
-      'AND ${ExpenseCategoryColumns.name} = ? COLLATE NOCASE '
+      'WHERE ${ExpenseCategoryColumns.name} = ? COLLATE NOCASE '
       '${exceptId == null ? '' : 'AND ${ExpenseCategoryColumns.id} != ? '}'
       'LIMIT 1',
       exceptId == null ? [name] : [name, exceptId],
@@ -177,16 +166,14 @@ class ExpenseCategoryLocalDataSource {
     }
   }
 
-  Future<void> _ensureActiveCategory(
+  Future<void> _ensureCategoryExists(
     sqflite.Transaction transaction,
     int id,
   ) async {
     final rows = await transaction.query(
       DatabaseTables.expenseCategories,
       columns: [ExpenseCategoryColumns.id],
-      where:
-          '${ExpenseCategoryColumns.id} = ? '
-          'AND ${ExpenseCategoryColumns.deletedAt} IS NULL',
+      where: '${ExpenseCategoryColumns.id} = ?',
       whereArgs: [id],
       limit: 1,
     );

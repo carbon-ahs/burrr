@@ -1,138 +1,111 @@
-# Handoff — Expense tracking implementation
+# Handoff — Remove soft deletes (schema stays v1)
 
-Written: 2026-12-27 11:03:04 +06:00
+Written: 2026-12-28 11:15:55 +06:00
 
-Every claim below was true when written but may have moved on. Check working
-tree, test output, and docs before acting.
+Every claim below was true when written but may have moved on. Check the working
+tree, test output, and current docs before acting.
 
 ## Task
 
-Implement `docs/plans/expense-tracking.md` (user asked to code it now):
-income/expense entries with categories, category management, entry edit/delete,
-dashboard Income/Expenses/Net summary and two-line chart, `IncomeEntry` →
-`MoneyEntry` rename.
+Remove all soft-delete behavior from Burrr. Deleting an entry or an expense
+category must permanently remove its database row, while every user-data write
+still appends a `sync_outbox` row in the same transaction. The user has no
+users yet and explicitly asked to keep the database at schema version 1
+instead of adding a v2 migration, so the version 1 migration was edited
+directly.
 
-Follow:
+## Suggested skills
 
-- repo rules in `AGENTS.md` (FVM commands, `AppStrings` only, whole-Taka `int`,
-  pure `domain/`, soft deletes, outbox row for every write, feature docs).
-- `.agents/skills/bloc/SKILL.md` (sealed Equatable events/states, `blocTest` +
-  `mocktail`, Page provides bloc, View consumes).
-- **Never edit `dev_note.md`.**
+- **`bloc`** — mandatory per `AGENTS.md` before touching any Bloc/Cubit code or
+  tests.
+- **`ponytail`** — optional if making further code changes, for keeping the diff
+  minimal.
 
 ## Current status
 
-### Done — implementation + tests (all uncommitted)
+### Completed
 
-- Core schema/constants/errors/strings/formatters updated:
-  `database_tables.dart`, `database_migrations.dart` (schema version 1 edited
-  directly: `entries.kind`, `entries.category_id`, CHECKs, index;
-  `expense_categories` table with `Others` seeded at id 1, partial unique NOCASE
-  index; no `is_default` column), `sync_outbox.dart`, `input_limits.dart`,
-  `money_formatter.dart` (format/formatIncome/formatExpense/formatNet/compact),
-  `exceptions.dart`/`failures.dart` (`CategoryInUseException/Failure(entryCount)`,
-  `EntryNotFoundException/Failure`), `base_repository.dart`,
-  `failure_messages.dart`, `app_strings.dart`.
-- New `lib/features/expense_categories/` feature complete (entity, repository,
-  4 use cases, model, local datasource, repository impl, bloc/events/state,
-  page, view, tile) plus shared `lib/core/widgets/category_name_dialog.dart`.
-- `lib/features/entries/` updated: `EntryKind`, `MoneyEntry` (defaults
-  `kind = EntryKind.income`), add/update/delete/get-all/get-recent use cases,
-  model/data source/repository, entry form bloc/events/state, sheet, view,
-  all-entries state/view/tile. `income_entry.dart` deleted.
-- Dashboard updated: `DailySummary`, `WeeklySummary`,
-  `GetLastSevenDaysSummary`, bloc/state/page/view/chart/recent tile.
-- Router/DI/settings updated: `/settings/expense-categories` nested under
-  Settings, DI registrations, Expenses section + tile on SettingsView.
-- Tests written/updated across `test/core/` and `test/features/` including new
-  `expense_categories` feature tests and rewritten `entry_form_bloc_test.dart`,
-  `entry_form_view_test.dart`, `all_entries_view_test.dart`, settings navigation
-  test, dashboard tests, migration tests, use case/data/repo tests.
-- `fvm dart format lib test` run.
-- `fvm flutter analyze --no-pub` — **No issues found** (last verified after
-  fixing all 26 test lints in the analyzer pass; note `update_entry_test.dart`
-  was edited again just after for the blank-note test).
+Implementation, tests, and docs are done and verified:
 
-### Verification still needed
+- `lib/core/database/database_migrations.dart`: schema remains at version `1`
+  only (no v2 migration). The v1 schema now creates `entries` and
+  `expense_categories` without `deleted_at`, seeds `Others` with timestamps `0`,
+  and uses a full unique case-insensitive index
+  `idx_expense_categories_name` on `name COLLATE NOCASE` (no partial
+  `WHERE deleted_at IS NULL` clause).
+- `lib/core/database/database_tables.dart`: removed `deletedAt` constants.
+- Entities/models: removed `deletedAt` and `isDeleted` from `MoneyEntry`,
+  `ExpenseCategory`, `EntryModel`, and `ExpenseCategoryModel`; mappings no
+  longer read or write `deleted_at`.
+- `entry_local_data_source.dart`: queries no longer filter `deleted_at IS NULL`;
+  update targets `WHERE id = ?`; delete uses `transaction.delete` and still
+  appends the outbox delete row with the deletion timestamp
+  (`deletedAt` parameter kept); missing row still raises
+  `EntryNotFoundException`.
+- `expense_category_local_data_source.dart`: removed all soft-delete filters and
+  updates; `deleteCategory` checks row existence, counts existing entries in
+  the same transaction, blocks with `CategoryInUseException(entryCount)` if
+  referenced, otherwise executes `transaction.delete` and appends the outbox
+  delete row. Duplicate-name checks apply to all rows.
+- Use cases/repositories/bloc comments and messages updated; category rename no
+  longer copies `deletedAt`; `EntryNotFoundException` comments no longer
+  mention soft-deleted rows.
+- Tests updated: `test/core/database/database_migrations_test.dart` expects
+  schema version 1, verifies `entries` and `expense_categories` have no
+  `deleted_at` column, verifies the full unique category index, and checks a
+  deleted category name can be reused; `onUpgrade` ordering test remains using
+  an inline fixture. `test/core/database/app_database_test.dart` still expects
+  fresh `user_version` 1 and tests backup/restore with inline v1/v2 fixtures.
+  Data source tests cover hard delete, repeated delete failure, category
+  deletion after entries are removed, and rollback when outbox write fails;
+  entry model/migration version assertions updated; stale "active" wording
+  updated.
+- Docs updated: `readme.md` (also present as `README.md` on this Windows
+  checkout), `AGENTS.md`, `docs/architecture.md`, and feature docs for entries,
+  categories, dashboard, all entries, and bottom navigation. CSV planned
+  contract no longer includes `deleted_at`. Docs note that pre-release version 1
+  was edited directly and old development installs with the previous v1 schema
+  should clear app data once.
+- Deliberately left untouched: historical design notes in `docs/plans/`,
+  `docs/self-study/`, and `docs/entry-change-sync-handoff.md` still contain old
+  soft-delete descriptions; `dev_note.md` was not edited.
 
-- A full `fvm flutter test` has **not yet completed cleanly** since the final
-  fixes. The last full run fixed all failures except one (blank-note no-op in
-  `test/features/entries/domain/usecases/update_entry_test.dart`), which was then
-  fixed to use an original entry whose note is `'   '` and call with omitted
-  note. The follow-up full `fvm flutter test` was interrupted by the user.
-- Known individual test suites that passed before the last fix:
-  - `expense_categories_bloc_test.dart`, `expense_categories_view_test.dart`
-  - `entry_form_bloc_test.dart`, `entry_form_view_test.dart`
-  - `all_entries_view_test.dart`, `settings_view_test.dart`
-  - `dashboard_view_test.dart`
-  - `expense_categories` datasource/repo/usecase tests, `category_name_dialog_test.dart`
-- Note: `fvm flutter test` ran implicit `pub get` the first time and changed 14
-  dependency entries in `pubspec.lock` (`pubspec.lock` was already dirty before
-  this work). Don't revert unrelated user changes blindly.
+### Verification done after the final edits
 
-### Remaining work
+- `fvm dart format lib test` — formatted 159 files, 0 changed.
+- `fvm flutter analyze` — no issues found.
+- `fvm flutter test` — all 387 tests passed.
 
-1. Run `fvm flutter test` to confirm whole suite passes; fix if needed.
-2. Update docs (none of these have been updated yet):
-   - `README.md` — new schema version 1 shape (entries kind/category, categories
-     seed), CSV contract if impacted, feature summary.
-   - `docs/architecture.md` — new `expense_categories` feature, shared widget,
-     updated entries/dashboard flows.
-   - `docs/features/add-entry-flow.md` — add/edit/delete, kinds/categories,
-     no-op edit behavior, category dialog.
-   - `docs/features/dashboard.md` — Income/Expenses/Net summary, two-line chart,
-     mixed recent entries, edit/delete reload + SnackBar.
-   - New `docs/features/expenses.md` (or expense categories walkthrough) —
-     user-visible behavior, files, data flow UI → database → UI, edge cases
-     (Others protected, in-use delete blocked including soft-deleted entries,
-     case-insensitive active uniqueness, no-op edit keeps `updated_at`, outbox
-     writes), tests covering it.
-   - Possibly `docs/features/settings.md` for new Expenses section/tile.
-   - `AGENTS.md` current schema summary block (entries columns/index,
-     expense_categories, seed Others id 1).
-   - Optional: mark plan implemented in `docs/plans/expense-tracking.md`.
-3. Re-run `fvm dart format lib test`, `fvm flutter analyze --no-pub`,
-   `fvm flutter test` after doc edits (doc edits don't need format, but final
-   check before reporting).
-4. Report summary to user with test proof.
+### Not done
 
-## Behavioral decisions already implemented (avoid regressions)
+- No commit was created; all task changes are uncommitted in the working tree.
+- The `EntryRepository.delete` / `EntryLocalDataSource.deleteEntry` named
+  parameter is still called `deletedAt`; it is now purely the deletion/outbox
+  timestamp, not a soft-delete column. Rename only with a deliberate
+  cross-cutting update if desired.
+- There is no migration path from the old version 1 schema (with `deleted_at`)
+  to the new version 1 schema. That is intentional for this pre-release
+  instance; development devices must clear app data.
 
-- Others category id = `1`, fixed/protected name `Others`; seeded in migration
-  with timestamps 0 and no outbox row.
-- Category delete blocked if ANY `entries` row references it, including
-  soft-deleted entries → `CategoryInUseException(entryCount)` →
-  `CategoryInUseFailure(entryCount)` → `AppStrings.categoryInUse(count)`.
-- Category names validated in domain use cases (trimmed, non-empty, max
-  `InputLimits.maxCategoryNameLength = 40`, injected clock); data layer enforces
-  case-insensitive uniqueness among active categories, Others protection,
-  active existence, and in-use check inside transaction.
-- UpdateEntry: no-op edit (normalized values equal original) returns original
-  entry, no DB write/outbox row; form still closes with `EntryFormResult.updated`.
-  Compare `occurredAt` by epoch millis; blank/null notes normalized equivalent.
-- MoneyEntry defaults `kind = EntryKind.income`.
-- Raw SQL in `EntryLocalDataSource` LEFT JOINs `expense_categories` for
-  `category_name`; all/recent order `occurred_at DESC, created_at DESC`, range
-  query orders `ASC`.
-- EntryFormView uses `BlocConsumer` to pop with `EntryFormResult`
-  (`saved`/`updated`/`deleted`) when status becomes success; category dialog
-  nested provider closes on `categoryDialogStatus == success`; delete
-  confirmation dialog in view dispatches `EntryFormDeleteRequested` only on
-  confirm. Dashboard/AllEntries open `showEntryFormSheet` on row tap and reload
-  on non-null result with SnackBar (`entrySaved`/`entryUpdated`/`entryDeleted`).
+## Important context
 
-## Useful commands
+- `AGENTS.md` says to always use FVM commands and never edit `dev_note.md`;
+  future schema changes should append version 2 after release. Version 1 was
+  edited directly only because the user confirmed there are no users yet.
+- The working tree also contains unrelated pre-existing changes that must not
+  be blindly reverted: `lib/core/constants/app_assets.dart`,
+  `lib/core/constants/app_dimensions.dart`, `lib/core/constants/app_strings.dart`,
+  `pubspec.yaml`, `test/features/entries/presentation/views/all_entries_view_test.dart`,
+  plus an untracked `assets/images/broken_dental_tools.webp`.
+  `lib/features/entries/presentation/views/all_entries_view.dart` has both
+  pre-existing changes and a one-line comment edit from this task.
+- `docs/handoff.md` itself is modified by writing this document.
 
-```bash
-fvm flutter analyze --no-pub
-fvm flutter test
-fvm flutter test test/features/entries/presentation/views/entry_form_view_test.dart
-fvm dart format lib test
-```
+## Suggested next steps
 
-If FVM hangs updating git mirror: `fvm config --no-use-git-cache --no-update-check`.
-
-## Suggested skills for next agent
-
-- `bloc` skill (`.agents/skills/bloc/SKILL.md`) — if any bloc/test changes needed.
-- `ponytail` skill — for minimal, sensible remaining edits/review.
+1. Review `git diff` and commit the soft-delete removal changes when ready.
+2. If touching historical docs is desired, decide whether to rewrite
+   `docs/plans/`, `docs/self-study/`, and `docs/entry-change-sync-handoff.md` or
+   leave them as historical records.
+3. If changing any Bloc/Cubit behavior, load the `bloc` skill first and re-run
+   the FVM verification commands.

@@ -33,7 +33,7 @@ class EntryLocalDataSource {
     }
   }
 
-  /// Updates an active [entry] and appends its outbox row.
+  /// Updates [entry] and appends its outbox row.
   Future<void> updateEntry(MoneyEntry entry) async {
     try {
       final database = await _appDatabase.database;
@@ -50,9 +50,7 @@ class EntryLocalDataSource {
             EntryColumns.note: entry.note,
             EntryColumns.updatedAt: entry.updatedAt.millisecondsSinceEpoch,
           },
-          where:
-              '${EntryColumns.id} = ? '
-              'AND ${EntryColumns.deletedAt} IS NULL',
+          where: '${EntryColumns.id} = ?',
           whereArgs: [entry.id],
         );
         if (updatedRows == 0) {
@@ -70,7 +68,7 @@ class EntryLocalDataSource {
     }
   }
 
-  /// Soft-deletes the active entry [id] and appends its outbox row.
+  /// Deletes entry [id] and appends its outbox row.
   Future<void> deleteEntry({
     required String id,
     required DateTime deletedAt,
@@ -78,19 +76,12 @@ class EntryLocalDataSource {
     try {
       final database = await _appDatabase.database;
       await database.transaction((transaction) async {
-        final timestamp = deletedAt.millisecondsSinceEpoch;
-        final updatedRows = await transaction.update(
+        final deletedRows = await transaction.delete(
           DatabaseTables.entries,
-          {
-            EntryColumns.deletedAt: timestamp,
-            EntryColumns.updatedAt: timestamp,
-          },
-          where:
-              '${EntryColumns.id} = ? '
-              'AND ${EntryColumns.deletedAt} IS NULL',
+          where: '${EntryColumns.id} = ?',
           whereArgs: [id],
         );
-        if (updatedRows == 0) {
+        if (deletedRows == 0) {
           throw const EntryNotFoundException('Entry does not exist');
         }
         await _appendOutbox(
@@ -105,14 +96,14 @@ class EntryLocalDataSource {
     }
   }
 
-  /// All active entries, newest first.
+  /// All entries, newest first.
   Future<List<MoneyEntry>> getAllEntries() {
     return _queryEntries(
       orderBy: 'entries.occurred_at DESC, entries.created_at DESC',
     );
   }
 
-  /// Up to [limit] active entries, newest first.
+  /// Up to [limit] entries, newest first.
   Future<List<MoneyEntry>> getRecentEntries({required int limit}) {
     if (limit <= 0) {
       return Future.value(const []);
@@ -123,15 +114,14 @@ class EntryLocalDataSource {
     );
   }
 
-  /// Active entries with `start <= occurred_at < end`, oldest first.
+  /// Entries with `start <= occurred_at < end`, oldest first.
   Future<List<MoneyEntry>> getEntriesInRange({
     required DateTime start,
     required DateTime end,
   }) {
     return _queryEntries(
       where:
-          'entries.deleted_at IS NULL '
-          'AND entries.occurred_at >= ? '
+          'entries.occurred_at >= ? '
           'AND entries.occurred_at < ?',
       whereArgs: [start.millisecondsSinceEpoch, end.millisecondsSinceEpoch],
       orderBy: 'entries.occurred_at ASC, entries.created_at ASC',
@@ -139,13 +129,14 @@ class EntryLocalDataSource {
   }
 
   Future<List<MoneyEntry>> _queryEntries({
-    String where = 'entries.deleted_at IS NULL',
+    String? where,
     List<Object?> whereArgs = const [],
     required String orderBy,
     int? limit,
   }) async {
     try {
       final database = await _appDatabase.database;
+      final whereClause = where == null ? '' : 'WHERE $where ';
       final limitClause = limit == null ? '' : 'LIMIT ?';
       final queryArgs = [...whereArgs, if (limit != null) limit];
       final rows = await database.rawQuery(
@@ -154,7 +145,7 @@ class EntryLocalDataSource {
         'FROM ${DatabaseTables.entries} '
         'LEFT JOIN ${DatabaseTables.expenseCategories} '
         'ON entries.category_id = expense_categories.id '
-        'WHERE $where '
+        '$whereClause'
         'ORDER BY $orderBy '
         '$limitClause',
         queryArgs,
@@ -181,9 +172,7 @@ class EntryLocalDataSource {
     final rows = await transaction.query(
       DatabaseTables.expenseCategories,
       columns: [ExpenseCategoryColumns.id],
-      where:
-          '${ExpenseCategoryColumns.id} = ? '
-          'AND ${ExpenseCategoryColumns.deletedAt} IS NULL',
+      where: '${ExpenseCategoryColumns.id} = ?',
       whereArgs: [categoryId],
       limit: 1,
     );

@@ -8,7 +8,6 @@ class ExpenseCategoryModel {
     required this.name,
     required this.createdAt,
     required this.updatedAt,
-    this.deletedAt,
   });
 
   factory ExpenseCategoryModel.fromEntity(ExpenseCategory category) {
@@ -17,7 +16,6 @@ class ExpenseCategoryModel {
       name: category.name,
       createdAt: category.createdAt,
       updatedAt: category.updatedAt,
-      deletedAt: category.deletedAt,
     );
   }
 
@@ -31,9 +29,6 @@ class ExpenseCategoryModel {
       updatedAt: _dateTimeFromMilliseconds(
         map[ExpenseCategoryColumns.updatedAt],
       ),
-      deletedAt: map[ExpenseCategoryColumns.deletedAt] == null
-          ? null
-          : _dateTimeFromMilliseconds(map[ExpenseCategoryColumns.deletedAt]),
     );
   }
 
@@ -41,7 +36,6 @@ class ExpenseCategoryModel {
   final String name;
   final DateTime createdAt;
   final DateTime updatedAt;
-  final DateTime? deletedAt;
 
   Map<String, Object?> toDatabaseMap() {
     return {
@@ -49,7 +43,6 @@ class ExpenseCategoryModel {
       ExpenseCategoryColumns.name: name,
       ExpenseCategoryColumns.createdAt: createdAt.millisecondsSinceEpoch,
       ExpenseCategoryColumns.updatedAt: updatedAt.millisecondsSinceEpoch,
-      ExpenseCategoryColumns.deletedAt: deletedAt?.millisecondsSinceEpoch,
     };
   }
 
@@ -59,7 +52,6 @@ class ExpenseCategoryModel {
       name: name,
       createdAt: createdAt,
       updatedAt: updatedAt,
-      deletedAt: deletedAt,
     );
   }
 

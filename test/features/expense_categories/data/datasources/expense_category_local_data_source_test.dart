@@ -45,7 +45,7 @@ void main() {
       }
     });
 
-    test('getCategories returns active categories ordered by id', () async {
+    test('getCategories returns categories ordered by id', () async {
       final second = await dataSource.insertCategory(
         name: 'Groceries',
         now: now,
@@ -73,7 +73,6 @@ void main() {
       expect(category.name, 'Groceries');
       expect(category.createdAt, now);
       expect(category.updatedAt, now);
-      expect(category.deletedAt, isNull);
 
       final database = await appDatabase.database;
       final row = (await database.query(
@@ -84,7 +83,7 @@ void main() {
       expect(row[ExpenseCategoryColumns.name], 'Groceries');
       expect(row[ExpenseCategoryColumns.createdAt], now.millisecondsSinceEpoch);
       expect(row[ExpenseCategoryColumns.updatedAt], now.millisecondsSinceEpoch);
-      expect(row[ExpenseCategoryColumns.deletedAt], isNull);
+      expect(row.containsKey('deleted_at'), isFalse);
 
       final outbox = await database.query(DatabaseTables.syncOutbox);
       expect(outbox, hasLength(1));
@@ -203,7 +202,7 @@ void main() {
     );
 
     test(
-      'updateCategoryName rejects Others, missing, inactive, and duplicates',
+      'updateCategoryName rejects Others, deleted, missing, and duplicates',
       () async {
         final food = await dataSource.insertCategory(name: 'Food', now: now);
         final travel = await dataSource.insertCategory(
@@ -238,61 +237,60 @@ void main() {
       },
     );
 
-    test(
-      'updateCategoryName allows reusing a soft-deleted category name',
-      () async {
-        final food = await dataSource.insertCategory(name: 'Food', now: now);
-        final travel = await dataSource.insertCategory(
-          name: 'Travel',
-          now: now,
-        );
-        await dataSource.deleteCategory(id: travel.id, now: now);
+    test('updateCategoryName allows reusing a deleted category name', () async {
+      final food = await dataSource.insertCategory(name: 'Food', now: now);
+      final travel = await dataSource.insertCategory(name: 'Travel', now: now);
+      await dataSource.deleteCategory(id: travel.id, now: now);
 
-        await dataSource.updateCategoryName(
-          id: food.id,
-          name: '  travel  ',
-          now: now,
-        );
-
-        final database = await appDatabase.database;
-        final row = (await database.query(
-          DatabaseTables.expenseCategories,
-          where: '${ExpenseCategoryColumns.id} = ?',
-          whereArgs: [food.id],
-        )).single;
-        expect(row[ExpenseCategoryColumns.name], 'travel');
-      },
-    );
-
-    test('deleteCategory soft-deletes and writes an outbox delete', () async {
-      final category = await dataSource.insertCategory(name: 'Food', now: now);
-
-      await dataSource.deleteCategory(id: category.id, now: now);
+      await dataSource.updateCategoryName(
+        id: food.id,
+        name: '  travel  ',
+        now: now,
+      );
 
       final database = await appDatabase.database;
       final row = (await database.query(
         DatabaseTables.expenseCategories,
         where: '${ExpenseCategoryColumns.id} = ?',
-        whereArgs: [category.id],
+        whereArgs: [food.id],
       )).single;
-      expect(row[ExpenseCategoryColumns.deletedAt], now.millisecondsSinceEpoch);
-      expect(row[ExpenseCategoryColumns.updatedAt], now.millisecondsSinceEpoch);
-
-      final outbox = await database.query(
-        DatabaseTables.syncOutbox,
-        orderBy: '${SyncOutboxColumns.id} ASC',
-      );
-      expect(outbox, hasLength(2));
-      expect(outbox.last[SyncOutboxColumns.operation], SyncOperation.delete);
-      expect(outbox.last[SyncOutboxColumns.entityId], '${category.id}');
-      expect(
-        outbox.last[SyncOutboxColumns.createdAt],
-        now.millisecondsSinceEpoch,
-      );
-
-      final categories = await dataSource.getCategories();
-      expect(categories.map((item) => item.id), [ExpenseCategory.othersId]);
+      expect(row[ExpenseCategoryColumns.name], 'travel');
     });
+
+    test(
+      'deleteCategory deletes the row and writes an outbox delete',
+      () async {
+        final category = await dataSource.insertCategory(
+          name: 'Food',
+          now: now,
+        );
+
+        await dataSource.deleteCategory(id: category.id, now: now);
+
+        final database = await appDatabase.database;
+        final rows = await database.query(
+          DatabaseTables.expenseCategories,
+          where: '${ExpenseCategoryColumns.id} = ?',
+          whereArgs: [category.id],
+        );
+        expect(rows, isEmpty);
+
+        final outbox = await database.query(
+          DatabaseTables.syncOutbox,
+          orderBy: '${SyncOutboxColumns.id} ASC',
+        );
+        expect(outbox, hasLength(2));
+        expect(outbox.last[SyncOutboxColumns.operation], SyncOperation.delete);
+        expect(outbox.last[SyncOutboxColumns.entityId], '${category.id}');
+        expect(
+          outbox.last[SyncOutboxColumns.createdAt],
+          now.millisecondsSinceEpoch,
+        );
+
+        final categories = await dataSource.getCategories();
+        expect(categories.map((item) => item.id), [ExpenseCategory.othersId]);
+      },
+    );
 
     test('deleteCategory rejects Others and missing categories', () async {
       await expectLater(
@@ -309,7 +307,6 @@ void main() {
       required String id,
       required String kind,
       int? categoryId,
-      int? deletedAt,
     }) async {
       final database = await appDatabase.database;
       await database.insert(DatabaseTables.entries, {
@@ -321,11 +318,10 @@ void main() {
         EntryColumns.categoryId: categoryId,
         EntryColumns.createdAt: now.millisecondsSinceEpoch,
         EntryColumns.updatedAt: now.millisecondsSinceEpoch,
-        EntryColumns.deletedAt: deletedAt,
       });
     }
 
-    test('deleteCategory is blocked when active entries use it', () async {
+    test('deleteCategory is blocked when entries use it', () async {
       final category = await dataSource.insertCategory(name: 'Food', now: now);
       await insertEntryRow(
         id: 'entry-1',
@@ -355,7 +351,7 @@ void main() {
         where: '${ExpenseCategoryColumns.id} = ?',
         whereArgs: [category.id],
       )).single;
-      expect(row[ExpenseCategoryColumns.deletedAt], isNull);
+      expect(row[ExpenseCategoryColumns.name], 'Food');
       expect(
         await database.query(
           DatabaseTables.syncOutbox,
@@ -366,27 +362,28 @@ void main() {
       );
     });
 
-    test('deleteCategory is blocked by soft-deleted entries too', () async {
+    test('deleteCategory succeeds after its entries are deleted', () async {
       final category = await dataSource.insertCategory(name: 'Food', now: now);
       await insertEntryRow(
         id: 'entry-1',
         kind: 'expense',
         categoryId: category.id,
-        deletedAt: now.millisecondsSinceEpoch,
       );
-
-      await expectLater(
-        dataSource.deleteCategory(id: category.id, now: now),
-        throwsA(isA<app.CategoryInUseException>()),
-      );
-
       final database = await appDatabase.database;
-      final row = (await database.query(
+      await database.delete(
+        DatabaseTables.entries,
+        where: '${EntryColumns.categoryId} = ?',
+        whereArgs: [category.id],
+      );
+
+      await dataSource.deleteCategory(id: category.id, now: now);
+
+      final rows = await database.query(
         DatabaseTables.expenseCategories,
         where: '${ExpenseCategoryColumns.id} = ?',
         whereArgs: [category.id],
-      )).single;
-      expect(row[ExpenseCategoryColumns.deletedAt], isNull);
+      );
+      expect(rows, isEmpty);
     });
 
     test('deleteCategory rolls back when the outbox insert fails', () async {
@@ -409,7 +406,7 @@ void main() {
         where: '${ExpenseCategoryColumns.id} = ?',
         whereArgs: [category.id],
       )).single;
-      expect(row[ExpenseCategoryColumns.deletedAt], isNull);
+      expect(row[ExpenseCategoryColumns.name], 'Food');
     });
   });
 }

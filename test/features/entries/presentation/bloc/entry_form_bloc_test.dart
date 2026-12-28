@@ -403,7 +403,7 @@ void main() {
       );
 
       blocTest<EntryFormBloc, EntryFormState>(
-        'falls back to Others when the selected category is not active',
+        'falls back to Others when the selected category is not in the list',
         seed: () => EntryFormState(
           occurredAt: fixedNow,
           kind: EntryKind.expense,
@@ -427,7 +427,7 @@ void main() {
 
     group('EntryFormCategoryChanged', () {
       blocTest<EntryFormBloc, EntryFormState>(
-        'selects an active category and clears the category error',
+        'selects a loaded category and clears the category error',
         seed: () => EntryFormState(
           occurredAt: fixedNow,
           kind: EntryKind.expense,

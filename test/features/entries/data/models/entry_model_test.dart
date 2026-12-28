@@ -33,7 +33,7 @@ void main() {
       expect(map[EntryColumns.note], 'consultation');
       expect(map[EntryColumns.createdAt], createdAt.millisecondsSinceEpoch);
       expect(map[EntryColumns.updatedAt], updatedAt.millisecondsSinceEpoch);
-      expect(map[EntryColumns.deletedAt], isNull);
+      expect(map.containsKey('deleted_at'), isFalse);
 
       final roundTripped = EntryModel.fromDatabaseMap(map).toEntity();
       expect(roundTripped, entry);
@@ -58,25 +58,6 @@ void main() {
       expect(map[EntryColumns.kind], 'expense');
       expect(map[EntryColumns.categoryId], 2);
       expect(EntryModel.fromDatabaseMap(map).toEntity(), expense);
-    });
-
-    test('preserves the deletedAt marker', () {
-      final deletedAt = DateTime(2026, 12, 25, 11);
-      final deletedEntry = MoneyEntry(
-        id: 'entry-2',
-        amount: 200,
-        occurredAt: occurredAt,
-        paymentMode: PaymentMode.cash,
-        createdAt: createdAt,
-        updatedAt: updatedAt,
-        deletedAt: deletedAt,
-      );
-
-      final map = EntryModel.fromEntity(deletedEntry).toDatabaseMap();
-      expect(map[EntryColumns.deletedAt], deletedAt.millisecondsSinceEpoch);
-
-      final roundTripped = EntryModel.fromDatabaseMap(map).toEntity();
-      expect(roundTripped, deletedEntry);
     });
 
     test('falls back to cash for an unknown payment mode', () {

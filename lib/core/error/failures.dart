@@ -36,7 +36,7 @@ final class CategoryInUseFailure extends Failure {
   List<Object> get props => [message, entryCount];
 }
 
-/// An entry to update or delete is missing or already soft-deleted.
+/// An entry to update or delete does not exist.
 final class EntryNotFoundFailure extends Failure {
   const EntryNotFoundFailure(super.message);
 }

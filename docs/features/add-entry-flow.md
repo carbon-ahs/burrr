@@ -61,8 +61,8 @@ each other.
 1. In edit mode, tapping the top-right delete icon opens a confirmation dialog: "Delete entry?"
    with **Cancel** and a red **Delete** button.
 2. Cancelling leaves the entry and sheet untouched.
-3. Confirming locks the form, soft-deletes the entry, closes the sheet, refreshes the list, and
-   shows "Entry deleted".
+3. Confirming locks the form, deletes the entry, closes the sheet, refreshes the list, and shows
+   "Entry deleted".
 
 ---
 
@@ -73,7 +73,7 @@ The feature follows the architecture in `docs/architecture.md`: presentation →
 | File | Role |
 | --- | --- |
 | `lib/features/dashboard/presentation/views/dashboard_view.dart` | Hosts the FAB, opens the new-entry sheet, opens edit sheets from recent rows, reloads after a result, and shows the saved/updated/deleted snackbar. |
-| `lib/features/entries/presentation/views/all_entries_view.dart` | Lists all active entries and opens the edit sheet on row tap; reloads and shows snackbars for non-null results. |
+| `lib/features/entries/presentation/views/all_entries_view.dart` | Lists all entries and opens the edit sheet on row tap; reloads and shows snackbars for non-null results. |
 | `lib/features/entries/presentation/pages/entry_form_sheet.dart` | Resolves the saved default entry type for new entries (falling back to Expense on failure), creates `EntryFormBloc`, wraps an income-default new-entry form in the half-height draggable sheet, and exposes `showEntryFormSheet(context, entry:)`. |
 | `lib/features/entries/presentation/views/entry_form_view.dart` | Draws the compact form and forwards user actions to the bloc. Shows the top-right save/update and delete icon actions, hides quick chips for expenses, hosts the new-category dialog and delete confirmation, attaches the sheet's optional scroll controller, and pops the sheet with the result on success. Contains no business logic. |
 | `lib/features/entries/presentation/widgets/entry_keypad.dart` | The 12-button numeric keypad with compact 48 px button height. |
@@ -81,7 +81,7 @@ The feature follows the architecture in `docs/architecture.md`: presentation →
 | `lib/features/entries/presentation/bloc/entry_form_bloc.dart` | All form logic: default kind/amount input, kind/category rules, category loading/creation, edit prefill, submit/update/delete, locking, validation, success/failure. |
 | `lib/features/entries/presentation/bloc/entry_form_event.dart` | Sealed actions accepted by the form. |
 | `lib/features/entries/presentation/bloc/entry_form_state.dart` | One state class with status enum, result enum, fields, category/dialog state, validation flags, and `copyWith`. |
-| `lib/features/entries/domain/entities/money_entry.dart` | Domain object for one income or expense entry (`amount`, `kind`, `categoryId`, `categoryName`, timestamps, soft-delete marker). |
+| `lib/features/entries/domain/entities/money_entry.dart` | Domain object for one income or expense entry (`amount`, `kind`, `categoryId`, `categoryName`, timestamps). |
 | `lib/features/entries/domain/entities/entry_kind.dart` | `income` / `expense`. |
 | `lib/features/entries/domain/entities/payment_mode.dart` | `cash`, `card`, `mobileBanking`. |
 | `lib/features/entries/domain/repositories/entry_repository.dart` | Contract: `add`, `update`, `delete`, `getAll`, `getRecent`, `getInRange`. |
@@ -90,7 +90,7 @@ The feature follows the architecture in `docs/architecture.md`: presentation →
 | `lib/features/entries/domain/usecases/delete_entry.dart` | Calls `EntryRepository.delete` with the id and injected clock. |
 | `lib/features/entries/domain/usecases/get_recent_entries.dart` / `get_all_entries.dart` | Read use cases used by the dashboard and All entries page. |
 | `lib/features/entries/data/models/entry_model.dart` | Converts between `MoneyEntry` and the `entries` table row (with joined category name). |
-| `lib/features/entries/data/datasources/entry_local_data_source.dart` | Runs SQLite transactions: insert/update/delete entry + outbox row; verifies an active category for expenses; queries with category-name join. |
+| `lib/features/entries/data/datasources/entry_local_data_source.dart` | Runs SQLite transactions: insert/update/delete entry + outbox row; verifies the category exists for expenses; queries with category-name join. |
 | `lib/features/entries/data/repositories/entry_repository_impl.dart` | Connects the use cases to the data source and converts exceptions to failures. |
 | `lib/features/expense_categories/...` | Category use cases, data source, model, repository, and management screen; see `docs/features/expenses.md`. |
 | `lib/core/widgets/category_name_dialog.dart` | Shared add/rename category dialog used by the form's **New category** action. |
@@ -196,7 +196,7 @@ User taps the top-right save icon ("Save entry" tooltip)
                     → EntryLocalDataSource.insertEntry(entry)
                         → opens database (creating it or upgrading it with backup)
                         → one SQLite transaction:
-                            • verify expense category exists and is active (expenses only)
+                            • verify expense category exists (expenses only)
                             • INSERT INTO entries (...)
                             • INSERT INTO sync_outbox (entry, id, upsert, now)
                     → exceptions become Failure via BaseRepository
@@ -231,7 +231,7 @@ User taps an entry row (Dashboard recent list or All entries)
       → does not read the default entry kind; passes EntryKind.expense as unused default
       → EntryFormSheet creates EntryFormBloc and adds EntryFormStarted(entry: entry)
       → bloc emits state prefilled with the entry's values
-      → loads active categories for the expense picker
+      → loads categories for the expense picker
   → EntryFormView shows "Edit entry" with top-right update (check) and delete (trash) icons
   → user changes one or more fields and taps the top-right update icon
       → EntryFormSubmitted
@@ -247,11 +247,11 @@ User taps an entry row (Dashboard recent list or All entries)
                  - paymentMode
                  - note (trimmed; blank and null are equivalent)
                if nothing changed → returns Right(original) without calling the repository
-            4. otherwise builds a new entry with the same id/createdAt/deletedAt,
+            4. otherwise builds a new entry with the same id/createdAt,
                updatedAt = injected clock now, and calls EntryRepository.update(updated)
                  → SQLite transaction:
-                     • verify active expense category (expenses only)
-                     • UPDATE active row fields + updated_at WHERE id = ? AND deleted_at IS NULL
+                     • verify expense category exists (expenses only)
+                     • UPDATE entry fields + updated_at WHERE id = ?
                      • if 0 rows updated → EntryNotFoundException → EntryNotFoundFailure
                      • INSERT sync_outbox (entry, id, upsert, now)
       → Right → status success, result: EntryFormResult.updated
@@ -264,8 +264,8 @@ User taps an entry row (Dashboard recent list or All entries)
 A no-op save still closes the sheet with `EntryFormResult.updated`; the caller reloads and shows
 the confirmation, while the database row, its `updated_at`, and `sync_outbox` are unchanged.
 
-If the entry was already deleted or is missing, the repository returns
-`EntryNotFoundFailure`; the sheet shows "This entry no longer exists." and stays open.
+If the entry is missing, the repository returns `EntryNotFoundFailure`; the sheet shows
+"This entry no longer exists." and stays open.
 
 ---
 
@@ -279,9 +279,8 @@ In edit mode, user taps the top-right delete (trash) icon
       → EntryFormBloc emits status: deleting (form locked)
       → DeleteEntry(id: original.id): calls EntryRepository.delete with injected clock now
           → EntryLocalDataSource.deleteEntry transaction:
-              • UPDATE entries SET deleted_at = now, updated_at = now
-                WHERE id = ? AND deleted_at IS NULL
-              • if 0 rows updated → EntryNotFoundException → EntryNotFoundFailure
+              • DELETE FROM entries WHERE id = ?
+              • if 0 rows deleted → EntryNotFoundException → EntryNotFoundFailure
               • INSERT sync_outbox (entry, id, delete, now)
       → Right → status success, result: EntryFormResult.deleted
       → Left  → addError + status failure, mapped message shown in the sheet
@@ -290,8 +289,8 @@ In edit mode, user taps the top-right delete (trash) icon
   → shows "Entry deleted" snackbar
 ```
 
-Delete is always a soft delete: the row stays in SQLite with `deleted_at` set and keeps its
-`category_id`, so a category referenced only by deleted entries is still considered in use.
+Delete is permanent: the row is removed from SQLite, so a category is no longer considered in
+use once all entries referencing it have been deleted (or changed to another category).
 
 ---
 
@@ -310,14 +309,13 @@ The `entries` table row for an entry has:
 | `category_id` | `2` | Expense category id, or `NULL` for income |
 | `created_at` | `1766651400000` | When the entry was first created |
 | `updated_at` | `1766651400000` | Last change time (same as created for a new entry) |
-| `deleted_at` | `NULL` | Soft delete marker; set to delete time on delete |
 
 Outbox rows:
 
 - Create: `entity_type = entry`, `entity_id = <entry id>`, `operation = upsert`,
   `created_at = updated_at`, `attempt_count = 0`, `last_error = NULL`.
 - Update (only when a field changed): same with `operation = upsert` and `created_at = updated_at`.
-- Delete: same with `operation = delete` and `created_at = deleted_at`.
+- Delete: same with `operation = delete` and `created_at = delete time (now)`.
 
 List queries LEFT JOIN `expense_categories` on `entries.category_id = expense_categories.id` to
 return `categoryName` for display; category names are never stored on the entry row.
@@ -337,8 +335,8 @@ return `categoryName` for display; category names are never stored on the entry 
 | Amount grows too large (many digits or repeated chips) | Capped at 999,999,999 Taka. |
 | Saving an edit with no changes | No database write, no outbox row, original `updated_at` kept; sheet closes as updated. |
 | Editing an entry changing only whitespace in the note | Treated as unchanged (notes are normalized/trimmed). |
-| Editing an entry whose category no longer exists/is inactive | Expense category verification rejects the write with a validation failure. |
-| Editing/deleting an entry that is already soft-deleted or missing | `EntryNotFoundFailure` shown as "This entry no longer exists." |
+| Editing an entry whose category no longer exists | Expense category verification rejects the write with a validation failure. |
+| Editing/deleting an entry that is missing | `EntryNotFoundFailure` shown as "This entry no longer exists." |
 | Cancelling delete confirmation | Dialog closes; entry is untouched. |
 | Dismissing the sheet by dragging/scrolling or back | Sheet pops with `null`; caller does not reload or show a snackbar. |
 | Saved default entry kind is Expense | New-entry sheet opens at regular height with Expense selected, Others preselected, and no quick-amount chips. |
@@ -355,9 +353,9 @@ return `categoryName` for display; category names are never stored on the entry 
 | --- | --- |
 | `test/features/entries/domain/usecases/add_entry_test.dart` | UUID/clock injection, note trimming, income/expense category validation, failure pass-through. |
 | `test/features/entries/domain/usecases/update_entry_test.dart` | Validation, no-op detection (including millisecond equality and blank/null notes), updated timestamp from clock, preserved id/createdAt, failure pass-through. |
-| `test/features/entries/domain/usecases/delete_entry_test.dart` | Soft-delete time from injected clock, id forwarding, failure pass-through. |
-| `test/features/entries/data/models/entry_model_test.dart` | Entity ↔ database row mapping including kind/category/joined category name, soft-delete column, unknown payment mode fallback. |
-| `test/features/entries/data/datasources/entry_local_data_source_test.dart` | Entry + outbox written together; expense category checks; update/delete behavior; rollback when the outbox insert fails; soft-delete filtering and category join. |
+| `test/features/entries/domain/usecases/delete_entry_test.dart` | Delete time from injected clock, id forwarding, failure pass-through. |
+| `test/features/entries/data/models/entry_model_test.dart` | Entity ↔ database row mapping including kind/category/joined category name, unknown payment mode fallback. |
+| `test/features/entries/data/datasources/entry_local_data_source_test.dart` | Entry + outbox written together; expense category checks; hard delete and repeated delete failure; rollback when the outbox insert fails; category join. |
 | `test/features/entries/data/repositories/entry_repository_impl_test.dart` | Success and failure mapping through `BaseRepository` for add/update/delete/list. |
 | `test/features/entries/presentation/bloc/entry_form_bloc_test.dart` | Every event handler: default income/expense start, digits, cap, `00`, backspace, clear, chips, kind/category rules, category load/retry/dialog/create, time/mode/note, validation, add/edit/no-op/failure, delete, locking/ignored events. |
 | `test/features/entries/presentation/pages/entry_form_sheet_test.dart` | New entries open at half height when the saved default is Income (draggable sheet snaps 0.5 → 1.0), open without the draggable wrapper for Expense, fall back to Expense when the preference read fails, and edit mode never reads the preference or uses the half-height sheet. |
@@ -378,7 +376,7 @@ backup/restore, and base repository.
   the form state/events/bloc, the view, and later bump the CSV format with an upgrade step.
 - **Per-day entry list / range selector:** repository already exposes `getInRange`; add a
   dashboard state/event and a new use case to bucket entries by day.
-- **Undo delete:** add a restore use case that clears `deleted_at` and appends an outbox `upsert`;
-  the soft-deleted row and id remain available.
+- **Undo delete:** deletion is permanent and frees the row; a future undo would need to snapshot
+  the entry before deleting it and re-insert it with an outbox `upsert`.
 - **CSV export/import:** implement `data_transfer` using the current schema, adding `kind` and
   category fields to CSV version 1.

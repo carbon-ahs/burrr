@@ -31,7 +31,7 @@ latest entries?
    - for expenses, the category name; the note when one was entered; and the payment-mode name;
    - when the entry occurred, for example `25 Dec, 9:30 AM`.
 6. If there are no entries yet, the list shows **No entries yet**.
-7. Tapping **See all** switches to the **Entries** tab (`/entries`), which lists every active entry
+7. Tapping **See all** switches to the **Entries** tab (`/entries`), which lists every entry
    (both kinds, using the All entries row tile). The bottom navigation has three tabs:
    **Dashboard**, **Entries**, and **Settings**.
 8. Tapping the **+** floating button opens the new-entry sheet. After saving, the repository
@@ -63,12 +63,12 @@ The feature follows the architecture in `docs/architecture.md`: presentation →
 | `lib/features/dashboard/domain/entities/weekly_summary.dart` | Domain value: seven `DailySummary` rows plus `totalIncome`, `totalExpense`, and `totalNet`. |
 | `lib/features/dashboard/domain/usecases/get_last_seven_days_summary.dart` | Computes the seven-day window from a clock, asks the repository for entries in range, and buckets income/expense per local day, zero-filling empty days and computing period totals. |
 | `lib/features/entries/domain/entities/money_entry.dart` | Income/expense entry entity (`kind`, `categoryId`, `categoryName`, amount, time, payment mode, note). |
-| `lib/features/entries/domain/usecases/get_recent_entries.dart` | Returns up to `limit` recent active entries (the dashboard asks for 3). |
-| `lib/features/entries/domain/usecases/get_all_entries.dart` | Returns every active entry for the **See all** screen. |
+| `lib/features/entries/domain/usecases/get_recent_entries.dart` | Returns up to `limit` recent entries (the dashboard asks for 3). |
+| `lib/features/entries/domain/usecases/get_all_entries.dart` | Returns every entry for the **See all** screen. |
 | `lib/features/entries/domain/usecases/watch_entry_changes.dart` | Exposes `EntryRepository.watchChanges()` as a use case so both page blocs can subscribe to entry change notifications. |
 | `lib/features/entries/domain/usecases/update_entry.dart` / `delete_entry.dart` | Used by the edit sheet opened from rows. |
 | `lib/features/entries/domain/repositories/entry_repository.dart` | Repository contract: `add`, `update`, `delete`, `getAll`, `getRecent`, `getInRange`, `watchChanges`. |
-| `lib/features/entries/data/datasources/entry_local_data_source.dart` | SQLite queries filtering `deleted_at IS NULL`, joining category names, ordering by `occurred_at`, applying ranges and limits. |
+| `lib/features/entries/data/datasources/entry_local_data_source.dart` | SQLite queries joining category names, ordering by `occurred_at`, applying ranges and limits. |
 | `lib/features/entries/data/repositories/entry_repository_impl.dart` | Wraps the data source with `BaseRepository.execute` so exceptions become `Failure`s. Owns a broadcast `StreamController` and emits one change notification after each successful add, update, or delete. |
 | `lib/features/entries/presentation/pages/all_entries_page.dart` | Creates `AllEntriesBloc` (including `FilterEntries`, `SortEntries`, and `WatchEntryChanges`) for the `/entries` route. |
 | `lib/features/entries/presentation/views/all_entries_view.dart` | Loading (`RotatingLogo`), error/retry, empty, filtered-empty, and list states for all entries; opens the edit sheet on tap and shows snackbars for non-null results. See `docs/features/all-entries.md`. |
@@ -104,14 +104,13 @@ App opens "/" → DashboardPage
               → SQLite: SELECT entries.*, expense_categories.name AS category_name
                         FROM entries
                         LEFT JOIN expense_categories ON entries.category_id = expense_categories.id
-                        WHERE entries.deleted_at IS NULL
-                          AND entries.occurred_at >= start AND entries.occurred_at < end
+                        WHERE entries.occurred_at >= start AND entries.occurred_at < end
                         ORDER BY occurred_at ASC, created_at ASC
             → zero-fills 7 local days; sums income and expense per day
             → computes totalIncome, totalExpense, and totalNet
       → GetRecentEntries(limit: 3):
             repository.getRecent(limit: 3)
-              → SQLite: same join, WHERE deleted_at IS NULL
+              → SQLite: same join
                         ORDER BY occurred_at DESC, created_at DESC LIMIT 3
       → DashboardBloc emits success with summary and up to 3 recent entries
       → DashboardView renders the summary cards, chart, and entry rows
@@ -176,7 +175,6 @@ User taps "See all"
       → creates AllEntriesBloc with GetAllEntries, FilterEntries, and WatchEntryChanges
       → adds AllEntriesDataRequested for the initial load
       → SQLite: SELECT ... LEFT JOIN expense_categories ...
-                WHERE deleted_at IS NULL
                 ORDER BY occurred_at DESC, created_at DESC
       → AllEntriesView shows loading (RotatingLogo) / error+Retry / empty / list states
       → kind chips and date range filter the cached list via FilterEntries
@@ -193,14 +191,14 @@ See `docs/features/all-entries.md` for the filter details.
 | Situation | Behavior |
 | --- | --- |
 | No entries in the last 7 days | The chart shows seven zero points; the recent list shows "No entries yet"; summary cards show `৳0`. |
-| Entries soft-deleted | Every query filters `deleted_at IS NULL`, so they never appear in the chart, recent list, or all-entries list. |
+| Entry deleted | The row is removed from SQLite, so it never appears in the chart, recent list, or all-entries list. |
 | Entry occurred exactly at range start | Included (`occurred_at >= start`). |
 | Entry occurred exactly at range end (next midnight) | Excluded (`occurred_at < end`). |
 | Multiple entries on the same day | Amounts are added separately into the day's `income` and `expense` buckets. |
 | Expense greater than income | Net card shows a negative signed amount (`-৳…`); per-day net can also be negative. |
 | Net is exactly zero | Net card shows `৳0` (no plus/minus). |
 | Week crosses a month or year boundary | Dates are built with local `DateTime` arithmetic, so the seven-day window stays correct. |
-| Last three entries includes older entries | Only the three newest active entries are returned; the rest are on the **See all** screen. |
+| Last three entries includes older entries | Only the three newest entries are returned; the rest are on the **See all** screen. |
 | Database read fails | The bloc calls `addError` and emits a failure state with the `Failure`; the view maps the type to a message and offers **Retry**. |
 | Refresh fails after data is already on screen | Existing data stays visible with an inline error banner and **Retry**. |
 | Amount is large | The chart axis uses compact Taka labels, and tooltips/cards use the shared money formatter. |
@@ -221,7 +219,7 @@ See `docs/features/all-entries.md` for the filter details.
 | `test/features/entries/domain/usecases/watch_entry_changes_test.dart` | Forwards the repository change stream. |
 | `test/features/entries/domain/usecases/get_recent_entries_test.dart` | Limit forwarding, non-positive limit, failure pass-through. |
 | `test/features/entries/domain/usecases/get_all_entries_test.dart` | Repository forwarding and failure pass-through. |
-| `test/features/entries/data/datasources/entry_local_data_source_test.dart` | Range boundaries/order, soft-delete filtering, category-name join, recent limit/order, all-entries order. |
+| `test/features/entries/data/datasources/entry_local_data_source_test.dart` | Range boundaries/order, category-name join, recent limit/order, all-entries order. |
 | `test/features/entries/data/repositories/entry_repository_impl_test.dart` | Repository methods return `Right` on success and map exceptions to failures, including update/delete not-found; `watchChanges` supports multiple listeners, emits once per successful write after it completes, and emits nothing on failure. |
 | `test/features/dashboard/presentation/bloc/dashboard_bloc_test.dart` | Loading → success, summary failure, recent failure, retaining data while refreshing; reloads when the repository reports a change and cancels the change subscription on close. |
 | `test/features/dashboard/presentation/views/dashboard_view_test.dart` | Summary cards, two-series chart and recent rows render; loading/error/empty/retry; See all navigation; tapping a recent row opens the prefilled edit sheet; update/delete show snackbars without manually dispatching a reload; dismiss does nothing. |

@@ -16,7 +16,7 @@ void main() {
       repository = _MockEntryRepository();
     });
 
-    test('soft-deletes the entry using the injected clock', () async {
+    test('deletes the entry using the injected clock', () async {
       when(
         () => repository.delete(id: 'entry-1', deletedAt: fixedNow),
       ).thenAnswer((_) async => const Right(unit));

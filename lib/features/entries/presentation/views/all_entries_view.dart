@@ -1,4 +1,5 @@
 import 'package:burrr/app/widgets/rotating_logo.dart';
+import 'package:burrr/core/constants/app_assets.dart';
 import 'package:burrr/core/constants/app_dimensions.dart';
 import 'package:burrr/core/constants/app_strings.dart';
 import 'package:burrr/core/utils/failure_messages.dart';
@@ -13,7 +14,7 @@ import 'package:burrr/features/entries/presentation/widgets/entry_payment_tile.d
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-/// Consumes [AllEntriesBloc] and lists active entries with kind and date
+/// Consumes [AllEntriesBloc] and lists entries with kind and date
 /// filters.
 class AllEntriesView extends StatelessWidget {
   const AllEntriesView({super.key});
@@ -63,19 +64,7 @@ class AllEntriesView extends StatelessWidget {
               ),
               Expanded(
                 child: state.entries.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(
-                            AppDimensions.spacingLG,
-                          ),
-                          child: Text(
-                            state.filter.isActive
-                                ? AppStrings.noMatchingEntries
-                                : AppStrings.noEntriesYet,
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      )
+                    ? _EmptyEntriesView(isFiltered: state.filter.isActive)
                     : ListView.separated(
                         padding: const EdgeInsets.all(AppDimensions.spacingLG),
                         itemCount: state.entries.length,
@@ -110,6 +99,43 @@ class AllEntriesView extends StatelessWidget {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+class _EmptyEntriesView extends StatelessWidget {
+  const _EmptyEntriesView({required this.isFiltered});
+
+  final bool isFiltered;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppDimensions.spacingLG),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isFiltered) ...[
+              Image.asset(
+                AppAssets.brokenDentalTools,
+                width: AppDimensions.emptyStateImageSize,
+                height: AppDimensions.emptyStateImageSize,
+                fit: BoxFit.contain,
+                semanticLabel: AppStrings.noMatchingEntriesImageLabel,
+                opacity: const AlwaysStoppedAnimation(0.5),
+              ),
+              const SizedBox(height: AppDimensions.spacingMD),
+            ],
+            Text(
+              isFiltered
+                  ? AppStrings.noMatchingEntries
+                  : AppStrings.noEntriesYet,
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

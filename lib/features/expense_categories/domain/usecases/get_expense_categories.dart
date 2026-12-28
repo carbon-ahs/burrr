@@ -3,7 +3,7 @@ import 'package:burrr/features/expense_categories/domain/entities/expense_catego
 import 'package:burrr/features/expense_categories/domain/repositories/expense_category_repository.dart';
 import 'package:dartz/dartz.dart';
 
-/// Loads all active expense categories.
+/// Loads all expense categories.
 class GetExpenseCategories {
   const GetExpenseCategories(this._repository);
 

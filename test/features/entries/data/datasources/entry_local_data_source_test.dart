@@ -63,7 +63,6 @@ void main() {
     Future<void> insertCategoryRow({
       required int id,
       required String name,
-      int? deletedAt,
     }) async {
       final database = await appDatabase.database;
       await database.insert(DatabaseTables.expenseCategories, {
@@ -71,7 +70,6 @@ void main() {
         ExpenseCategoryColumns.name: name,
         ExpenseCategoryColumns.createdAt: 100,
         ExpenseCategoryColumns.updatedAt: 100,
-        ExpenseCategoryColumns.deletedAt: deletedAt,
       });
     }
 
@@ -86,7 +84,6 @@ void main() {
       PaymentMode paymentMode = PaymentMode.cash,
       DateTime? createdAtOverride,
       DateTime? updatedAtOverride,
-      DateTime? deletedAt,
     }) {
       return MoneyEntry(
         id: id,
@@ -99,7 +96,6 @@ void main() {
         note: note,
         createdAt: createdAtOverride ?? occurredAt,
         updatedAt: updatedAtOverride ?? occurredAt,
-        deletedAt: deletedAt,
       );
     }
 
@@ -127,7 +123,7 @@ void main() {
       expect(row[EntryColumns.note], 'follow-up');
       expect(row[EntryColumns.createdAt], createdAt.millisecondsSinceEpoch);
       expect(row[EntryColumns.updatedAt], updatedAt.millisecondsSinceEpoch);
-      expect(row[EntryColumns.deletedAt], isNull);
+      expect(row.containsKey('deleted_at'), isFalse);
 
       final outbox = await database.query(DatabaseTables.syncOutbox);
       expect(outbox, hasLength(1));
@@ -195,8 +191,7 @@ void main() {
       expect(await database.query(DatabaseTables.syncOutbox), isEmpty);
     });
 
-    test('rejects an expense whose category is missing or inactive', () async {
-      await insertCategoryRow(id: 3, name: 'Old', deletedAt: 200);
+    test('rejects an expense whose category is missing', () async {
       final missing = buildEntry(
         id: 'missing-category',
         amount: 500,
@@ -204,20 +199,9 @@ void main() {
         kind: EntryKind.expense,
         categoryId: 99,
       );
-      final inactive = buildEntry(
-        id: 'inactive-category',
-        amount: 500,
-        occurredAt: occurredAt,
-        kind: EntryKind.expense,
-        categoryId: 3,
-      );
 
       await expectLater(
         dataSource.insertEntry(missing),
-        throwsA(isA<app.ValidationException>()),
-      );
-      await expectLater(
-        dataSource.insertEntry(inactive),
         throwsA(isA<app.ValidationException>()),
       );
       final database = await appDatabase.database;
@@ -311,59 +295,41 @@ void main() {
         expect(row[EntryColumns.updatedAt], editedAt.millisecondsSinceEpoch);
       });
 
-      test(
-        'rejects an expense update with a missing or inactive category',
-        () async {
-          await insertCategoryRow(id: 2, name: 'Groceries');
-          await insertCategoryRow(id: 3, name: 'Old', deletedAt: 200);
-          final expense = buildEntry(
-            id: 'expense-1',
-            amount: 500,
-            occurredAt: occurredAt,
-            kind: EntryKind.expense,
-            categoryId: 2,
-            createdAtOverride: createdAt,
-            updatedAtOverride: occurredAt,
-          );
-          await dataSource.insertEntry(expense);
-          final editedAt = DateTime(2026, 12, 26, 12);
+      test('rejects an expense update with a missing category', () async {
+        await insertCategoryRow(id: 2, name: 'Groceries');
+        final expense = buildEntry(
+          id: 'expense-1',
+          amount: 500,
+          occurredAt: occurredAt,
+          kind: EntryKind.expense,
+          categoryId: 2,
+          createdAtOverride: createdAt,
+          updatedAtOverride: occurredAt,
+        );
+        await dataSource.insertEntry(expense);
+        final editedAt = DateTime(2026, 12, 26, 12);
 
-          await expectLater(
-            dataSource.updateEntry(
-              buildEntry(
-                id: 'expense-1',
-                amount: 600,
-                occurredAt: occurredAt,
-                kind: EntryKind.expense,
-                categoryId: 3,
-                createdAtOverride: createdAt,
-                updatedAtOverride: editedAt,
-              ),
+        await expectLater(
+          dataSource.updateEntry(
+            buildEntry(
+              id: 'expense-1',
+              amount: 600,
+              occurredAt: occurredAt,
+              kind: EntryKind.expense,
+              categoryId: 99,
+              createdAtOverride: createdAt,
+              updatedAtOverride: editedAt,
             ),
-            throwsA(isA<app.ValidationException>()),
-          );
-          await expectLater(
-            dataSource.updateEntry(
-              buildEntry(
-                id: 'expense-1',
-                amount: 600,
-                occurredAt: occurredAt,
-                kind: EntryKind.expense,
-                categoryId: 99,
-                createdAtOverride: createdAt,
-                updatedAtOverride: editedAt,
-              ),
-            ),
-            throwsA(isA<app.ValidationException>()),
-          );
+          ),
+          throwsA(isA<app.ValidationException>()),
+        );
 
-          final database = await appDatabase.database;
-          final row = (await database.query(DatabaseTables.entries)).single;
-          expect(row[EntryColumns.amount], 500);
-          expect(row[EntryColumns.categoryId], 2);
-          expect(await database.query(DatabaseTables.syncOutbox), hasLength(1));
-        },
-      );
+        final database = await appDatabase.database;
+        final row = (await database.query(DatabaseTables.entries)).single;
+        expect(row[EntryColumns.amount], 500);
+        expect(row[EntryColumns.categoryId], 2);
+        expect(await database.query(DatabaseTables.syncOutbox), hasLength(1));
+      });
 
       test('fails with EntryNotFoundException for missing rows', () async {
         await expectLater(
@@ -373,27 +339,6 @@ void main() {
           throwsA(isA<app.EntryNotFoundException>()),
         );
         final database = await appDatabase.database;
-        expect(await database.query(DatabaseTables.syncOutbox), isEmpty);
-      });
-
-      test('fails with EntryNotFoundException for soft-deleted rows', () async {
-        final deleted = buildEntry(
-          id: 'deleted',
-          amount: 500,
-          occurredAt: occurredAt,
-          deletedAt: DateTime(2026, 12, 25, 11),
-        );
-        await insertRawEntry(deleted);
-
-        await expectLater(
-          dataSource.updateEntry(
-            buildEntry(id: 'deleted', amount: 700, occurredAt: occurredAt),
-          ),
-          throwsA(isA<app.EntryNotFoundException>()),
-        );
-        final database = await appDatabase.database;
-        final row = (await database.query(DatabaseTables.entries)).single;
-        expect(row[EntryColumns.amount], 500);
         expect(await database.query(DatabaseTables.syncOutbox), isEmpty);
       });
 
@@ -426,7 +371,7 @@ void main() {
 
     group('deleteEntry', () {
       test(
-        'soft-deletes the row, keeps category, and appends outbox delete',
+        'deletes the row, keeps category, and appends outbox delete',
         () async {
           await insertCategoryRow(id: 2, name: 'Groceries');
           final expense = buildEntry(
@@ -442,10 +387,13 @@ void main() {
           await dataSource.deleteEntry(id: 'expense-1', deletedAt: deletedAt);
 
           final database = await appDatabase.database;
-          final row = (await database.query(DatabaseTables.entries)).single;
-          expect(row[EntryColumns.deletedAt], deletedAt.millisecondsSinceEpoch);
-          expect(row[EntryColumns.updatedAt], deletedAt.millisecondsSinceEpoch);
-          expect(row[EntryColumns.categoryId], 2);
+          expect(await database.query(DatabaseTables.entries), isEmpty);
+          final categoryRows = await database.query(
+            DatabaseTables.expenseCategories,
+            where: '${ExpenseCategoryColumns.id} = ?',
+            whereArgs: [2],
+          );
+          expect(categoryRows, hasLength(1));
 
           final outbox = await database.query(
             DatabaseTables.syncOutbox,
@@ -480,29 +428,27 @@ void main() {
         expect(await database.query(DatabaseTables.syncOutbox), isEmpty);
       });
 
-      test('fails with EntryNotFoundException for soft-deleted rows', () async {
-        final deletedAt = DateTime(2026, 12, 25, 11);
-        final deleted = buildEntry(
-          id: 'deleted',
-          amount: 500,
-          occurredAt: occurredAt,
-          deletedAt: deletedAt,
-        );
-        await insertRawEntry(deleted);
+      test(
+        'fails with EntryNotFoundException when deleting a row twice',
+        () async {
+          await dataSource.insertEntry(entry);
+          final deletedAt = DateTime(2026, 12, 26, 13);
 
-        await expectLater(
-          dataSource.deleteEntry(
-            id: 'deleted',
-            deletedAt: DateTime(2026, 12, 26),
-          ),
-          throwsA(isA<app.EntryNotFoundException>()),
-        );
-        final database = await appDatabase.database;
-        final outbox = await database.query(DatabaseTables.syncOutbox);
-        expect(outbox, isEmpty);
-        final row = (await database.query(DatabaseTables.entries)).single;
-        expect(row[EntryColumns.deletedAt], deletedAt.millisecondsSinceEpoch);
-      });
+          await dataSource.deleteEntry(id: 'entry-1', deletedAt: deletedAt);
+
+          await expectLater(
+            dataSource.deleteEntry(
+              id: 'entry-1',
+              deletedAt: deletedAt.add(const Duration(minutes: 1)),
+            ),
+            throwsA(isA<app.EntryNotFoundException>()),
+          );
+          final database = await appDatabase.database;
+          expect(await database.query(DatabaseTables.entries), isEmpty);
+          final outbox = await database.query(DatabaseTables.syncOutbox);
+          expect(outbox, hasLength(2));
+        },
+      );
 
       test('rolls back the delete when the outbox insert fails', () async {
         await dataSource.insertEntry(entry);
@@ -522,57 +468,48 @@ void main() {
           throwsA(isA<app.DatabaseException>()),
         );
 
-        final row = (await database.query(DatabaseTables.entries)).single;
-        expect(row[EntryColumns.deletedAt], isNull);
+        final rows = await database.query(DatabaseTables.entries);
+        expect(rows, hasLength(1));
+        expect(rows.single[EntryColumns.id], 'entry-1');
+        expect(await database.query(DatabaseTables.syncOutbox), hasLength(1));
       });
     });
 
     group('reads', () {
-      test(
-        'getEntriesInRange returns active entries inside the range',
-        () async {
-          final start = DateTime(2026, 12, 19);
-          final end = DateTime(2026, 12, 26);
-          await insertRawEntry(
-            buildEntry(
-              id: 'before',
-              amount: 100,
-              occurredAt: DateTime(2026, 12, 18, 23, 59),
-            ),
-          );
-          await insertRawEntry(
-            buildEntry(id: 'first', amount: 200, occurredAt: start),
-          );
-          await insertRawEntry(
-            buildEntry(
-              id: 'second',
-              amount: 300,
-              occurredAt: DateTime(2026, 12, 22, 12),
-            ),
-          );
-          await insertRawEntry(
-            buildEntry(id: 'boundary', amount: 400, occurredAt: end),
-          );
-          await insertRawEntry(
-            buildEntry(
-              id: 'deleted',
-              amount: 500,
-              occurredAt: DateTime(2026, 12, 21, 9),
-              deletedAt: DateTime(2026, 12, 21, 10),
-            ),
-          );
+      test('getEntriesInRange returns entries inside the range', () async {
+        final start = DateTime(2026, 12, 19);
+        final end = DateTime(2026, 12, 26);
+        await insertRawEntry(
+          buildEntry(
+            id: 'before',
+            amount: 100,
+            occurredAt: DateTime(2026, 12, 18, 23, 59),
+          ),
+        );
+        await insertRawEntry(
+          buildEntry(id: 'first', amount: 200, occurredAt: start),
+        );
+        await insertRawEntry(
+          buildEntry(
+            id: 'second',
+            amount: 300,
+            occurredAt: DateTime(2026, 12, 22, 12),
+          ),
+        );
+        await insertRawEntry(
+          buildEntry(id: 'boundary', amount: 400, occurredAt: end),
+        );
 
-          final result = await dataSource.getEntriesInRange(
-            start: start,
-            end: end,
-          );
+        final result = await dataSource.getEntriesInRange(
+          start: start,
+          end: end,
+        );
 
-          expect(result.map((item) => item.id), ['first', 'second']);
-        },
-      );
+        expect(result.map((item) => item.id), ['first', 'second']);
+      });
 
       test(
-        'getRecentEntries returns newest active entries first up to limit',
+        'getRecentEntries returns newest entries first up to limit',
         () async {
           await insertRawEntry(
             buildEntry(
@@ -595,14 +532,6 @@ void main() {
               occurredAt: DateTime(2026, 12, 22),
             ),
           );
-          await insertRawEntry(
-            buildEntry(
-              id: 'deleted-newest',
-              amount: 400,
-              occurredAt: DateTime(2026, 12, 23),
-              deletedAt: DateTime(2026, 12, 23, 1),
-            ),
-          );
 
           final result = await dataSource.getRecentEntries(limit: 2);
 
@@ -621,7 +550,7 @@ void main() {
         },
       );
 
-      test('getAllEntries returns every active entry newest first', () async {
+      test('getAllEntries returns every entry newest first', () async {
         await insertRawEntry(
           buildEntry(
             id: 'oldest',
@@ -634,14 +563,6 @@ void main() {
             id: 'newest',
             amount: 300,
             occurredAt: DateTime(2026, 12, 22),
-          ),
-        );
-        await insertRawEntry(
-          buildEntry(
-            id: 'deleted',
-            amount: 400,
-            occurredAt: DateTime(2026, 12, 23),
-            deletedAt: DateTime(2026, 12, 23, 1),
           ),
         );
 

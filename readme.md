@@ -36,10 +36,10 @@ few taps, group expenses by category, then see income, expenses, and net at a gl
 - **Dashboard:** last 7 days Income / Expenses / Net summary cards, a two-line income/expense
   line chart, and recent entries. A Day / Week / Month / Custom range selector is planned.
 - **Entries:** add, edit, and delete income or expense entries. Amounts are positive whole Taka;
-  `kind` decides the sign in totals and display. Delete is a soft delete.
+  `kind` decides the sign in totals and display. Delete permanently removes the row from SQLite.
 - **Expense categories:** manage categories from Settings; `Others` is built-in and protected;
-  users can add, rename, and delete categories. A category referenced by any entry—including
-  soft-deleted entries—cannot be deleted.
+  users can add, rename, and delete categories. A category referenced by any entry cannot be
+  deleted.
 - **Backup (planned):** CSV export and CSV import with versioning, validation, preview, and
   transactional commit.
 - **Settings:** Light / Dark theme switch and default entry type (**Expense** by default,
@@ -55,9 +55,9 @@ few taps, group expenses by category, then see income, expenses, and net at a gl
 | Money | Whole Bangladeshi Taka stored as positive `int`; `kind` decides sign; displayed with `৳` |
 | Entry kinds | Income or Expense; expenses require a category, income never has one |
 | Default entry type | Expense for new entries; selectable as Income/Expense in Settings (in-app form only; home-screen quick-add widget unaffected). Income default opens the sheet at half height so dragging up reveals the keypad; quick-amount chips show only for income |
-| Expense categories | `Others` is seeded at id `1`, fixed/protected; categories in use cannot be deleted (including by soft-deleted entries) |
+| Expense categories | `Others` is seeded at id `1`, fixed/protected; categories in use cannot be deleted |
 | Payment modes | Cash, Card, Mobile banking; default is Cash |
-| Edit / delete | Edit writes only when a value changed (no-op save leaves `updated_at` and outbox untouched); delete is a soft delete + outbox row in one transaction |
+| Edit / delete | Edit writes only when a value changed (no-op save leaves `updated_at` and outbox untouched); delete removes the row and appends an outbox row in one transaction |
 | Input | Custom in-sheet numeric keypad, not the system keyboard |
 | Average per day | Total divided by **all calendar days** in the selected range (planned range work) |
 | FAB quick chips | `+1000`, `+500`, `+200`, `+100`, `+50` (BDT) |
@@ -162,7 +162,7 @@ features/<feature>/
 
 ## Database
 
-Schema version 1 uses three tables.
+Schema version 1 uses three tables and has no soft-delete columns.
 
 ### `entries`
 
@@ -177,29 +177,27 @@ Schema version 1 uses three tables.
 | `category_id` | INTEGER NULL | expense category id; NULL for income, required for expense (CHECK constraint) |
 | `created_at` | INTEGER NOT NULL | milliseconds since epoch |
 | `updated_at` | INTEGER NOT NULL | milliseconds since epoch |
-| `deleted_at` | INTEGER NULL | soft delete marker |
 
-Indexes: `idx_entries_occurred_at (occurred_at)` and `idx_entries_category_id (category_id)`. All
-normal queries filter `deleted_at IS NULL`. List queries LEFT JOIN `expense_categories` to return
-the category name without storing it on the entry.
+Indexes: `idx_entries_occurred_at (occurred_at)` and `idx_entries_category_id (category_id)`. List
+queries LEFT JOIN `expense_categories` to return the category name without storing it on the
+entry. Deleting an entry removes its row.
 
 ### `expense_categories`
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | INTEGER PK AUTOINCREMENT | `Others` is seeded with id `1`; user categories get id ≥ 2 |
-| `name` | TEXT NOT NULL | trimmed; unique among active categories case-insensitively |
+| `name` | TEXT NOT NULL | trimmed; unique case-insensitively |
 | `created_at` | INTEGER NOT NULL | milliseconds since epoch (seed uses `0`) |
 | `updated_at` | INTEGER NOT NULL | milliseconds since epoch (seed uses `0`) |
-| `deleted_at` | INTEGER NULL | soft delete marker |
 
-- Seeded row: `(1, 'Others', 0, 0, NULL)`, with no outbox row.
-- Unique partial index `idx_expense_categories_name` on `name COLLATE NOCASE WHERE deleted_at IS
-  NULL`, so soft-deleted names can be reused.
+- Seeded row: `(1, 'Others', 0, 0)`, with no outbox row.
+- Unique index `idx_expense_categories_name` on `name COLLATE NOCASE`.
 - There is no `is_default` column; id `1` is the fixed `Others` category and cannot be renamed or
   deleted.
-- A category cannot be deleted while any `entries` row references it—including soft-deleted rows.
-  Attempting it surfaces `CategoryInUseFailure` with the reference count.
+- A category cannot be deleted while any `entries` row references it. Attempting it surfaces
+  `CategoryInUseFailure` with the reference count.
+- Deleting an unused category removes its row, so its name can be reused.
 
 ### `sync_outbox`
 
@@ -219,8 +217,9 @@ inside the same transaction. Nothing reads the outbox in the MVP; it is the sync
 ### Migrations and backups
 
 - Schema changes are added as new entries in `DatabaseMigrations` (`database_migrations.dart`);
-  never edit a shipped migration. The initial version 1 schema was edited directly before release
-  to add expense tracking; existing development installs must clear their app data once.
+  never edit a shipped migration. Before release there are no users, so the version 1 schema has
+  been edited directly (expense tracking and removal of soft deletes); existing development
+  installs with an older version 1 database must clear their app data once.
 - Before upgrading an existing database, the database file is copied to a versioned backup
   (retain the last 3). If the upgrade throws, the backup is restored and the failure is surfaced
   instead of leaving a half-migrated database.
@@ -234,20 +233,19 @@ inside the same transaction. Nothing reads the outbox in the MVP; it is the sync
 Export/import uses a header row with a schema version column:
 
 ```csv
-version,id,amount,occurred_at,payment_mode,note,created_at,updated_at,deleted_at
-1,0b0f...,1000,2026-12-25T09:12:00.000Z,cash,consultation,2026-12-25T09:12:00.000Z,2026-12-25T09:12:00.000Z,
+version,id,amount,occurred_at,payment_mode,note,created_at,updated_at
+1,0b0f...,1000,2026-12-25T09:12:00.000Z,cash,consultation,2026-12-25T09:12:00.000Z,2026-12-25T09:12:00.000Z
 ```
 
 - Importer reads **by column name**, ignoring unknown columns.
 - Required: `version`, `id`, `amount`, `occurred_at`. Missing optional columns get defaults.
-- Timestamps are ISO-8601 UTC; `amount` is a whole number in BDT; empty `deleted_at` means active.
+- Timestamps are ISO-8601 UTC; `amount` is a whole number in BDT.
 - Missing `version` → rejected. Newer version than the app supports → clear "update the app"
   error. Older version → upgraded through a version chain.
 - Rows are validated individually with row numbers in error messages.
 - Import always shows a preview first: new, updated, unchanged, and invalid rows.
 - Confirmed import commits in a single transaction (last write wins by `updated_at`) and appends
   outbox rows.
-- Export excludes soft-deleted rows.
 
 ## Conventions
 

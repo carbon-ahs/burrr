@@ -25,7 +25,7 @@ void main() {
       dataSource = _MockExpenseCategoryLocalDataSource();
     });
 
-    test('getAll returns active categories', () async {
+    test('getAll returns categories', () async {
       when(
         () => dataSource.getCategories(),
       ).thenAnswer((_) async => [category]);

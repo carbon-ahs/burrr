@@ -1,7 +1,7 @@
 # Feature walkthrough: all entries
 
 This document explains, in plain language, the **All entries** screen (`/entries`). It shows
-every active income and expense entry and lets the user narrow the list by amount search, kind,
+every income and expense entry and lets the user narrow the list by amount search, kind,
 and date range, and sort it by date.
 
 ---
@@ -34,7 +34,8 @@ and date range, and sort it by date.
 8. Search, kind, and date range filters combine (all active constraints must match), and the
    selected date order applies to the matching rows.
 9. If no entries exist at all, the screen shows **No entries yet**. If entries exist but the
-   active search or filters hide every one, it shows **No entries match these filters**.
+   active search or filters hide every one, it shows the broken dental tools illustration
+   (`assets/images/broken_dental_tools.webp`) above **No entries match these filters**.
 10. Tapping an entry opens the edit sheet prefilled with that entry. Saving, updating, or
     deleting writes through the shared entry repository, which announces the change on a
     broadcast stream. Both this list and the dashboard reload automatically; the active filters,
@@ -51,14 +52,14 @@ and date range, and sort it by date.
 | `lib/features/entries/presentation/pages/all_entries_page.dart` | Creates `AllEntriesBloc` with `GetAllEntries`, `FilterEntries`, `SortEntries`, and `WatchEntryChanges` from `get_it`, then dispatches `AllEntriesDataRequested` for the first load. |
 | `lib/features/entries/presentation/views/all_entries_view.dart` | Shows the `RotatingLogo` loader, error/retry view, search/filter/sort bar, empty states, and the entry list. Opens the edit sheet and shows the confirmation snackbar on a non-null result; it does not dispatch its own reload. |
 | `lib/features/entries/presentation/widgets/entries_filter_bar.dart` | Amount search field (digits only), **Search entries**, **Filter entries**, and sort icon buttons, collapsible kind choice chips, date-range filter chip, and date range picker. Tapping filter dispatches a reset callback and toggles the chips. Emits callbacks only; no filtering or sorting logic. |
-| `lib/features/entries/presentation/bloc/all_entries_bloc.dart` | Loads all active entries, caches them, and re-applies the active `EntryFilter` and `EntrySortOrder` after every load, filter change, or sort toggle. Subscribes to `WatchEntryChanges` and dispatches `AllEntriesDataRequested` when the repository reports a change; cancels the subscription in `close()`. |
+| `lib/features/entries/presentation/bloc/all_entries_bloc.dart` | Loads all entries, caches them, and re-applies the active `EntryFilter` and `EntrySortOrder` after every load, filter change, or sort toggle. Subscribes to `WatchEntryChanges` and dispatches `AllEntriesDataRequested` when the repository reports a change; cancels the subscription in `close()`. |
 | `lib/features/entries/presentation/bloc/all_entries_event.dart` | Sealed events: `AllEntriesDataRequested`, `AllEntriesKindFilterChanged`, `AllEntriesDateRangeFilterChanged`, `AllEntriesSearchQueryChanged`, `AllEntriesFiltersReset`, `AllEntriesSortOrderToggled`. |
 | `lib/features/entries/presentation/bloc/all_entries_state.dart` | Single state class with `status`, the visible filtered and sorted `entries`, the active `filter`, the `sortOrder`, and optional `failure`. |
 | `lib/features/entries/domain/entities/entry_filter.dart` | Value object for the filter: nullable `kind`, inclusive `startDate` / `endDate`, `searchQuery`, `isActive`, `hasDateRange`, and immutable `withKind` / `withDateRange` / `withSearchQuery` / `resetFilters` helpers. |
 | `lib/features/entries/domain/entities/entry_sort_order.dart` | `EntrySortOrder` enum: `newestFirst` (default) and `oldestFirst`. |
 | `lib/features/entries/domain/usecases/filter_entries.dart` | Pure use case that filters entries by kind, inclusive local calendar dates, and amount digit text while preserving order. |
 | `lib/features/entries/domain/usecases/sort_entries.dart` | Pure use case that sorts entries by `occurredAt` (then `createdAt` and `id`) in newest-first or oldest-first order without mutating the input list. |
-| `lib/features/entries/domain/usecases/get_all_entries.dart` | Loads every active entry through `EntryRepository.getAll()`. |
+| `lib/features/entries/domain/usecases/get_all_entries.dart` | Loads every entry through `EntryRepository.getAll()`. |
 | `lib/features/entries/domain/usecases/watch_entry_changes.dart` | Exposes `EntryRepository.watchChanges()` as a use case so the bloc can subscribe to entry change notifications. |
 | `lib/features/entries/data/repositories/entry_repository_impl.dart` | Owns the broadcast change stream; emits one notification after each successful add, update, or delete. |
 | `lib/features/entries/domain/repositories/entry_repository.dart` | Repository contract including `watchChanges()`. |
@@ -145,7 +146,7 @@ replay past notifications.
 | Situation | Behavior |
 | --- | --- |
 | No entries and no filter | Shows **No entries yet**. |
-| Entries exist but filter matches none | Shows **No entries match these filters**; filter bar stays visible so the search or kind/date chips can be changed, or the filter icon can reset them. |
+| Entries exist but filter matches none | Shows the broken dental tools illustration above **No entries match these filters**; filter bar stays visible so the search or kind/date chips can be changed, or the filter icon can reset them. |
 | Date range starts on a day with entries | Entries at any time on the start day are included (inclusive start). |
 | Date range ends on a day with entries | Entries at any time on the end day are included (inclusive through 23:59:59.999 local time). |
 | Entry at local midnight the day after the end date | Excluded (exclusive next-day boundary). |
@@ -176,5 +177,5 @@ replay past notifications.
 | `test/features/entries/domain/usecases/watch_entry_changes_test.dart` | Forwards the repository change stream. |
 | `test/features/entries/data/repositories/entry_repository_impl_test.dart` | `watchChanges` supports multiple listeners, emits once per successful add/update/delete after the write finishes, and emits nothing on failure. |
 | `test/features/entries/presentation/bloc/all_entries_bloc_test.dart` | Loading → success/failure; kind filter changes; date range filter; amount search filtering, combining with filters, and clearing; filter reset clearing kind/date while keeping search; sort toggling between newest/oldest first and surviving filter/reload; active filter survives reload; reloading on repository changes keeps the active filter; cancels the change subscription on close. |
-| `test/features/entries/presentation/views/all_entries_view_test.dart` | Rotating logo loader; search field, search/filter/sort icon buttons, and hidden-by-default filter chips with All preselected; filter icon resets filters and toggles chips; immediate per-keystroke search dispatch, search icon and keyboard action, digits-only input, prefilled search; sort toggle and sort-order tooltip; kind chip dispatch events; no-matches empty state; date range chip opens picker; edit/delete show snackbars without manually dispatching a reload; dismiss does nothing. |
+| `test/features/entries/presentation/views/all_entries_view_test.dart` | Rotating logo loader; search field, search/filter/sort icon buttons, and hidden-by-default filter chips with All preselected; filter icon resets filters and toggles chips; immediate per-keystroke search dispatch, search icon and keyboard action, digits-only input, prefilled search; sort toggle and sort-order tooltip; kind chip dispatch events; no-matches empty state with the illustration (and no illustration in the no-entries-yet state); date range chip opens picker; edit/delete show snackbars without manually dispatching a reload; dismiss does nothing. |
 | `test/core/utils/date_time_formatter_test.dart` | Date range label formatting with year. |

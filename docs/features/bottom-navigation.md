@@ -10,7 +10,7 @@ and **Settings**.
 
 1. A Material 3 navigation bar sits at the bottom of the screen with three labelled icons:
    - **Dashboard** (`/`) — weekly income chart, recent payments, and the add-entry FAB.
-   - **Entries** (`/entries`) — the existing **All payments** screen with every active entry.
+   - **Entries** (`/entries`) — the existing **All payments** screen with every entry.
    - **Settings** (`/settings`) — app settings, currently the dark/light mode switch.
 2. Tapping a destination switches to that screen and highlights the matching icon.
 3. Tapping the already-selected destination returns that tab to its first page.

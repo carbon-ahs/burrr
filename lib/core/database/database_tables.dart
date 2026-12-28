@@ -16,7 +16,6 @@ abstract final class EntryColumns {
   static const String categoryId = 'category_id';
   static const String createdAt = 'created_at';
   static const String updatedAt = 'updated_at';
-  static const String deletedAt = 'deleted_at';
 }
 
 /// Column names of the `expense_categories` table.
@@ -25,7 +24,6 @@ abstract final class ExpenseCategoryColumns {
   static const String name = 'name';
   static const String createdAt = 'created_at';
   static const String updatedAt = 'updated_at';
-  static const String deletedAt = 'deleted_at';
 }
 
 /// Aliases produced by joined read queries.

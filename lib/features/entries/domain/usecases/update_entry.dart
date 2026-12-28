@@ -70,7 +70,6 @@ class UpdateEntry {
       note: normalizedNote,
       createdAt: original.createdAt,
       updatedAt: _clock(),
-      deletedAt: original.deletedAt,
     );
 
     final result = await _repository.update(updatedEntry);

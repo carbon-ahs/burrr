@@ -17,4 +17,5 @@ abstract final class AppDimensions {
 
   static const double keypadButtonHeight = 48.0;
   static const double busyIndicatorSize = 20.0;
+  static const double emptyStateImageSize = 80.0;
 }
