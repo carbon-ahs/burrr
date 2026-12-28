@@ -7,10 +7,10 @@ and contracts see `README.md`.
 
 > Status: core foundation, entry creation/editing/deletion (income and expenses), expense category
 > management, the dashboard (Income / Expenses / Net summary cards, last-seven-days two-line
-> chart, recent entries, all-entries list), bottom navigation, the Settings dark/light theme
-> switch and default entry type preference, and the Android quick-add home screen widget are
-> implemented. Data transfer and the dashboard range selector are planned; this document describes
-> the target architecture they must follow.
+> chart, recent entries), All entries with kind and date-range filters, bottom navigation, the
+> Settings dark/light theme switch and default entry type preference, and the Android quick-add
+> home screen widget are implemented. Data transfer and the dashboard range selector are planned;
+> this document describes the target architecture they must follow.
 
 ---
 
@@ -138,7 +138,7 @@ lib/
       data/                         # QuickAddWidgetPlatformDataSource, QuickAddWidgetRepositoryImpl
       presentation/                 # QuickAddWidgetBackgroundHandler (no Flutter UI)
       quick_add_widget_entrypoint.dart # headless Dart bootstrap for the Android widget
-    data_transfer/
+    data_transfer/                  # planned (no code yet)
       domain/                       # CSV codec contract, ImportPreview
       data/                         # CsvEntryCodec, file picker/share wrappers
       presentation/                 # export/import blocs, preview page
@@ -255,10 +255,12 @@ Forbidden:
 Two parallel sealed hierarchies:
 
 - `AppException` (data layer): `DatabaseException`, `ValidationException`, `CsvException`,
-  `WidgetBridgeException` (quick-add widget channel).
+  `CategoryInUseException(entryCount)`, `EntryNotFoundException`, `WidgetBridgeException`
+  (quick-add widget channel).
 - `Failure` (domain boundary): `DatabaseFailure`, `ValidationFailure`, `CsvFailure`,
-  `UnexpectedFailure`. All extend `Equatable`. A `WidgetBridgeException` maps to
-  `UnexpectedFailure`.
+  `CategoryInUseFailure(entryCount)`, `EntryNotFoundFailure`, `UnexpectedFailure`. All extend
+  `Equatable`. `CategoryInUseException` and `EntryNotFoundException` map to their matching
+  failures; `WidgetBridgeException` maps to `UnexpectedFailure`.
 
 `BaseRepository.execute(action)` catches `AppException` and maps it to the matching `Failure`;
 any other error becomes `UnexpectedFailure`. Repositories return `Either<Failure, T>` from
@@ -284,15 +286,17 @@ navigation bar (`AppShellPage`) and three branches:
 | --- | --- |
 | `/` | Dashboard (tab 0) |
 | `/entries` | All payments / entries list (tab 1); also reached from **See all** |
-| `/settings` | Settings: dark/light mode switch, default entry type, and category settings entry (tab 2) |
-| `/entries/new` (or dashboard bottom sheet) | New entry form |
-| `/entries/:id/edit` | Edit existing entry |
-| `/settings/import` | CSV import preview and confirmation |
+| `/settings` | Settings: dark/light mode switch, default entry type, and Expense categories entry (tab 2) |
+| `/settings/expense-categories` | Expense categories management (list/add/rename/delete), nested under the Settings branch |
+| `/entries/new` (planned route; currently a bottom sheet from the dashboard FAB) | New entry form |
+| `/entries/:id/edit` (planned route; currently the same sheet opened from a row) | Edit/delete existing entry |
+| `/settings/import` (planned) | CSV import preview and confirmation |
 
-Entry creation is designed as a draggable bottom sheet opened from the FAB on the dashboard.
-The sheet pops with a result (for example `EntryFormResult.saved`) so the calling view can show
-the confirmation snackbar. Refreshing data is decoupled from navigation: the singleton
-`EntryRepository` publishes a change notification on its broadcast stream after each successful
+Entry create/edit uses a draggable bottom sheet opened from the dashboard FAB or by tapping an
+entry row. The sheet pops with `EntryFormResult?` (`saved`, `updated`, `deleted`, or `null` when
+dismissed) so the calling view can show the confirmation snackbar. Refreshing data is decoupled
+from navigation: the singleton `EntryRepository` publishes a change notification on its
+broadcast stream after each successful
 write, and both `DashboardBloc` and `AllEntriesBloc` subscribe through `WatchEntryChanges` and
 dispatch their own data-request event. This matters with `StatefulShellRoute.indexedStack`,
 because retained branches (and their blocs) stay alive while another tab is visible; the shared
@@ -311,14 +315,16 @@ with their codecs.
 
 ### Money, dates, and identifiers
 
-- Money: whole Bangladeshi Taka stored and passed as `int`; rendered by one shared currency
-  formatter as `৳1,000`.
+- Money: positive whole Bangladeshi Taka stored and passed as `int`; `kind` decides the sign in
+  totals and display. One shared formatter renders plain (`৳1,000`), income (`+৳1,000`), expense
+  (`-৳500`), signed net (or `৳0`), and compact chart-axis labels (`৳1K`).
 - Timestamps: stored as integer milliseconds since epoch (UTC). Local-day grouping and range
   boundaries are computed in one place (utils/domain helper), never ad hoc in widgets.
 - Ranges: Day = local midnight to next local midnight; Week = Monday to next Monday; Month =
   first day to first day of next month; Custom = inclusive start/end dates converted to
   boundaries in local time.
-- Identifiers: UUID v4 strings generated at creation time. IDs are never reused.
+- Identifiers: entry ids are UUID v4 strings generated at creation time; expense category ids
+  are autoincrement integers with `Others` fixed at `1`. IDs are never reused.
 
 ---
 
@@ -331,23 +337,40 @@ with their codecs.
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | TEXT PK | UUID v4 |
-| `amount` | INTEGER NOT NULL | whole BDT |
+| `amount` | INTEGER NOT NULL | positive whole BDT; `kind` decides sign |
 | `occurred_at` | INTEGER NOT NULL | ms since epoch; the time of payment |
 | `note` | TEXT NULL | optional |
 | `payment_mode` | TEXT NOT NULL DEFAULT 'cash' | `cash`, `card`, `mobileBanking` |
+| `kind` | TEXT NOT NULL DEFAULT 'income' | `income` or `expense` (CHECK) |
+| `category_id` | INTEGER NULL | expense category id; CHECK: NULL for income, required for expense |
 | `created_at` | INTEGER NOT NULL | ms since epoch |
 | `updated_at` | INTEGER NOT NULL | ms since epoch |
 | `deleted_at` | INTEGER NULL | soft delete marker |
 
-Index: `idx_entries_occurred_at (occurred_at)`.
+Indexes: `idx_entries_occurred_at (occurred_at)` and `idx_entries_category_id (category_id)`.
+
+**`expense_categories`**
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | INTEGER PK AUTOINCREMENT | `Others` seeded at id `1`; user categories get id >= 2 |
+| `name` | TEXT NOT NULL | trimmed; unique among active rows case-insensitively |
+| `created_at` | INTEGER NOT NULL | ms since epoch (seed uses `0`) |
+| `updated_at` | INTEGER NOT NULL | ms since epoch (seed uses `0`) |
+| `deleted_at` | INTEGER NULL | soft delete marker |
+
+- Seed row: `(1, 'Others', 0, 0, NULL)` with no outbox row.
+- Partial unique index `idx_expense_categories_name` on `name COLLATE NOCASE WHERE deleted_at IS
+  NULL`; names of soft-deleted categories can be reused.
+- No `is_default` column. `Others` is protected and cannot be renamed or deleted.
 
 **`sync_outbox`**
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | INTEGER PK AUTOINCREMENT | |
-| `entity_type` | TEXT NOT NULL | `entry` |
-| `entity_id` | TEXT NOT NULL | entity UUID |
+| `entity_type` | TEXT NOT NULL | `entry` or `expense_category` |
+| `entity_id` | TEXT NOT NULL | entry UUID or category id as text |
 | `operation` | TEXT NOT NULL | `upsert` or `delete` |
 | `created_at` | INTEGER NOT NULL | ms since epoch |
 | `attempt_count` | INTEGER NOT NULL DEFAULT 0 | |
@@ -357,16 +380,35 @@ Index: `idx_sync_outbox_entity (entity_type, entity_id)`.
 
 ### Write rules
 
-- Every entry create/update appends an outbox row with operation `upsert`; delete writes a
-  soft delete (`deleted_at`, `updated_at`) and appends operation `delete`. Both happen in the
-  same SQLite transaction as the entry change.
-- All reads for the app filter `deleted_at IS NULL`.
-- Sorting is by `occurred_at` (with a stable tiebreaker such as `created_at`).
+- Every entry create/update appends an outbox row (`entity_type = entry`, `operation = upsert`)
+  in the same SQLite transaction as the entry change. Deleting an entry writes a soft delete
+  (`deleted_at`, `updated_at`) and appends an outbox `delete` row in the same transaction.
+- Updating or deleting an entry that is missing or already soft-deleted fails with
+  `EntryNotFoundException` -> `EntryNotFoundFailure`.
+- Updating an entry with unchanged normalized field values is a no-op handled in `UpdateEntry`:
+  no repository call, no database write, no outbox row, and `updated_at` stays unchanged.
+- Category add/rename writes the row and appends an outbox `upsert` (`entity_type =
+  expense_category`, `entity_id` = category id as text) in one transaction; delete soft-deletes
+  the category and appends an outbox `delete` row in the same transaction.
+- Category writes enforce trimmed non-empty names of at most 40 characters, case-insensitive
+  uniqueness among active categories, active-row existence, and protection of `Others`.
+- Deleting a category is blocked while any `entries` row references it—including soft-deleted
+  rows—with `CategoryInUseException(entryCount)` -> `CategoryInUseFailure(entryCount)`.
+- Saving an expense verifies that its category exists and is active inside the entry write
+  transaction.
+- All normal reads filter `deleted_at IS NULL`; list queries LEFT JOIN `expense_categories` to
+  expose the category name without storing it on the entry row.
+- Sorting is by `occurred_at` (with `created_at` as a stable tiebreaker): newest first for
+  recent/all lists, oldest first for range queries.
 
 ### Migrations
 
 - Migrations are an ordered immutable list of `(version, statements)`.
-- New schema changes append a new version. Existing migrations are never edited or reordered.
+- New schema changes append a new version. Existing shipped migrations are never edited or
+  reordered.
+- Expense tracking was added by editing version 1 directly before release (no users yet), so
+  schema version remains `1`. Development devices that already created the older version 1
+  database must clear app data once; any future schema change adds version `2` and later.
 - `DatabaseMigrations` runs only versions greater than the current `user_version`.
 
 ### Data safety on upgrade
@@ -391,10 +433,11 @@ The MVP has no networking. The design leaves a clean seam:
 
 - Server-assignable identity: UUID primary keys.
 - Deletion propagation: soft deletes with timestamps.
-- Change tracking: `sync_outbox` rows written transactionally on every local mutation. The
-  in-process `EntryRepository.watchChanges()` stream is separate and only notifies same-isolate
-  page blocs; a future background sync pull must publish an equivalent notification (or go
-  through the repository) if open screens should refresh.
+- Change tracking: `sync_outbox` rows written transactionally on every local mutation of user
+  data (entry and `expense_category` create/update/delete). The in-process
+  `EntryRepository.watchChanges()` stream is separate and only notifies same-isolate page blocs;
+  a future background sync pull must publish an equivalent notification (or go through the
+  repository) if open screens should refresh.
 - Conflict resolution later based on `updated_at` (last write wins) with server-side rules.
 - Data access already goes through repository contracts, so a remote data source can be added
   without touching domain or presentation.
@@ -423,14 +466,15 @@ Every Bloc/Cubit follows the installed bloc skill in `.agents/skills/bloc`.
 - Catch failures from use cases inside the bloc, report them with `addError` when useful, and
   emit a failure state carrying a `Failure` (or an error kind) that the View maps to strings.
 
-### Planned units
+### Units
 
 | Unit | Type | Responsibility |
 | --- | --- | --- |
-| `EntryFormBloc` | Bloc | Amount entry via keypad/chips, optional date-time, payment mode, note, validation, create/update/delete submission. |
-| `DashboardBloc` | Bloc | Loads the last-7-days daily income series and the 3 most recent payments; subscribes to `WatchEntryChanges` and reloads whenever the repository reports an entry change. Range selector and summaries are future additions. |
-| `AllEntriesBloc` | Bloc | Loads every active payment for the `/entries` screen, keeps the loaded rows in memory, filters them by kind and inclusive local date range, and reloads (keeping the active filter) when `WatchEntryChanges` reports an entry change. |
-| `ImportExportBloc` (or `BackupBloc`) | Bloc | Export creation/sharing and CSV import file selection → preview → commit flow. |
+| `EntryFormBloc` | Bloc | Implemented. Loads expense categories; handles amount entry via keypad/chips, Income/Expense kind, category selection, inline category creation, date-time, payment mode, note, validation, and add/update/delete submission. Emits `EntryFormResult` so the sheet closes with `saved`, `updated`, or `deleted`. |
+| `DashboardBloc` | Bloc | Implemented. Loads the last-7-days `WeeklySummary` (summary cards + daily series) and the 3 most recent entries; subscribes to `WatchEntryChanges` and reloads on repository changes. Range selector is planned. |
+| `AllEntriesBloc` | Bloc | Implemented. Loads every active entry for `/entries`, keeps the rows in memory, filters them through `FilterEntries` by kind and inclusive local date range, and reloads (keeping the active filter) when `WatchEntryChanges` reports a change. |
+| `ExpenseCategoriesBloc` | Bloc | Implemented. Loads categories and handles add/rename/delete with per-dialog action status/failure; updates the list after successful repository writes and clears action results when dialogs open or close. |
+| `ImportExportBloc` (or `BackupBloc`) | Bloc | Planned. Export creation/sharing and CSV import file selection → preview → commit flow. |
 | `ThemeCubit` | Cubit | Implemented. Current `ThemeState`; loads from and persists to `SharedPreferences` through `ThemeRepository` and use cases. Provided above `MaterialApp.router`. |
 | `DefaultEntryKindCubit` | Cubit | Implemented. Current `DefaultEntryKindState` (default Expense); loads from and persists to `SharedPreferences` through `EntryDefaultsRepository` and use cases. Created per Settings screen from a `get_it` factory. |
 
@@ -439,7 +483,7 @@ unit-tested without widgets.
 
 ---
 
-## 9. Presentation design (planned)
+## 9. Presentation design
 
 ### Entry form bottom sheet
 
@@ -456,28 +500,58 @@ unit-tested without widgets.
 - Quick-add chip row (`+1000`, `+500`, `+200`, `+100`, `+50` BDT) appears only while **Income**
   is selected; selecting **Expense** hides it and shows the category row (dropdown + compact
   **New category** action) instead.
+- Expense category row: a **Category** dropdown listing `Others` plus active categories and a
+  compact **New category** action that opens the shared `CategoryNameDialog`. A successful
+  inline add selects the new category; loading failures show an inline retry.
 - Date/time picker chip (defaults to now), payment mode dropdown (defaults to Cash), optional
   note.
 - Title row has top-right icon actions: a filled check `IconButton` (tooltip "Save entry" or
   "Update entry", spinner while saving) and, in edit mode, a trash `IconButton` (tooltip "Delete
-  entry") beside it. There are no bottom Save/Delete text buttons.
+  entry") beside it. There are no bottom Save/Delete text buttons. Delete opens a confirmation
+  dialog and soft-deletes on confirm.
 - Custom in-sheet numeric keypad (digits, `00`, backspace, clear) with compact 48 px button
   height so the system keyboard does not cover the layout.
-- Save action dispatches `EntryFormSubmitted`; validation errors come from state.
+- Save action dispatches `EntryFormSubmitted`; validation errors come from state. Saving an edit
+  with unchanged field values is a no-op write that still closes the sheet as updated.
+- The sheet returns `EntryFormResult` (`saved`, `updated`, `deleted`) or `null` when dismissed.
 - Editing reuses the same compact form pre-filled from an entry at regular height.
 
-### Dashboard (implemented MVP)
+### Dashboard
 
 - App bar with the Burrr logo, titled "Dashboard", and the add-entry FAB.
-- **Last 7 days income** card with a Syncfusion line chart of local-day totals ending today;
-  empty days are zero, the axis uses compact Taka labels, and tapping a point shows a tooltip.
-- **Recent payments** list of the 3 newest active entries (amount, note, payment mode, time)
-  with a **See all** button that navigates to `/entries`.
-- Refreshes automatically after an entry is created, updated, or deleted through the shared
-  repository change stream, and shows the saved/updated/deleted confirmation snackbar.
-- Planned extensions: range selector with previous/next navigation and custom range, summary
-  totals and per-day average, per-day grouped list, and tapping an entry to edit. The repository
-  already exposes `getInRange`, `getRecent`, and `getAll` through use cases.
+- Three last-7-days summary cards: **Income** (`৳x`), **Expenses** (`৳x`), and **Net** (signed
+  total, `৳0` when balanced), computed by `GetLastSevenDaysSummary`.
+- **Last 7 days** card with a Syncfusion two-line chart of income and expense totals per local
+  calendar day ending today; empty days are zero, the axis shows weekday names and compact Taka
+  labels, and tapping a point shows a tooltip.
+- **Recent entries** list of the 3 newest active entries with signed amount, category (for
+  expenses), note, payment mode, and time, plus a **See all** button that navigates to
+  `/entries`. Tapping a row opens the edit/delete sheet prefilled with that entry.
+- Loading/error states with retry; after a successful add/update/delete the repository change
+  stream reloads the dashboard automatically (keeping existing data visible during silent
+  refreshes) and the sheet result shows the saved/updated/deleted snackbar.
+- Planned extensions: range selector with previous/next navigation and custom range, per-day
+  average, and per-day grouped list. The repository already exposes `getInRange`, `getRecent`,
+  and `getAll` through use cases.
+
+### All entries
+
+- Implemented at `/entries` (also reached from **See all**). Shows every active entry, newest
+  first, using the shared `EntryPaymentTile` (signed amount and date/time, plus entry-type icon).
+- Filter bar: kind chips **All / Income / Expense**, a **Date range** chip that opens the
+  Material date range picker, and **Clear filters** when a filter is active. Filtering happens in
+  memory through `FilterEntries`; empty states distinguish "no entries yet" from "no matching
+  entries".
+- Tapping a row opens the same edit/delete sheet; the bloc reloads on repository changes from
+  either tab while keeping the active filter. See `docs/features/all-entries.md`.
+
+### Expense categories
+
+- Implemented at `/settings/expense-categories`. Lists active categories ordered by id, with
+  **Others** locked and non-Others rows offering rename/delete actions.
+- Add (FAB) and rename use the shared `CategoryNameDialog`; delete shows a confirmation dialog.
+  In-use deletions keep the dialog open and show the count-aware message. Inline feedback covers
+  validation errors, duplicate names, and loading/retry. See `docs/features/expenses.md`.
 
 ### Theme
 
@@ -505,15 +579,22 @@ unit-tested without widgets.
 
 ---
 
-## 10. CSV data transfer architecture
+## 10. CSV data transfer architecture (planned)
 
-### Format (version 1)
+> Status: not implemented. No `data_transfer` code exists yet. The version 1 header below is the
+> original income-only contract from `AGENTS.md`; before shipping, version 1 must be extended to
+> carry each entry's `kind` and expense category data (and the expense categories themselves) so
+> a backup restores the full schema. Parsing, validation, preview, and import must likewise
+> understand `kind` and the income/expense category rules (expenses require a category, income
+> never has one).
+
+### Format (version 1 — baseline to extend)
 
 Header columns:
 `version,id,amount,occurred_at,payment_mode,note,created_at,updated_at,deleted_at`.
 
 - `amount` is a whole BDT integer; timestamps are ISO-8601 UTC; empty `deleted_at` for active
-  rows. Export excludes soft-deleted rows.
+  rows. Export excludes soft-deleted rows (entries and the extension for categories).
 - Header row is mandatory. Parsing is by column name, ignoring unknown columns and tolerating
   any column order.
 - Required columns: `version`, `id`, `amount`, `occurred_at`. Optional missing columns get
@@ -526,21 +607,23 @@ Header columns:
   the app.
 - Older version → each older version has an upgrade step to the next version before normal
   parsing; steps are registered in order and never removed until the version is unsupported.
-- Version 1 is the current format; the chain starts here.
+- Version 1 is the current format; before shipping, extend version 1 with the required `kind`
+  and category data, then treat it as frozen. Any later format change adds a new version with
+  an upgrade step.
 
 ### Import pipeline
 
 1. **Pick file:** user selects a CSV file.
 2. **Read and parse:** decode rows, check header/version, parse each row independently.
-3. **Validate:** required fields, integer amount, valid timestamps, known payment mode,
-   duplicate IDs inside the file. Errors are collected with row numbers rather than aborting
-   on the first bad row.
+3. **Validate:** required fields, integer amount, valid timestamps, known payment mode, kind and
+   category validity (after the extension), duplicate IDs inside the file. Errors are collected
+   with row numbers rather than aborting on the first bad row.
 4. **Preview:** show totals for new, updated, unchanged (same or older `updated_at`), and
    invalid rows; list validation errors; allow cancel or confirm.
-5. **Commit:** in one SQLite transaction insert/update valid rows using last-write-wins by
-   `updated_at`, append outbox rows, and report a result summary.
-6. **Export:** query active entries in the selected scope, write the versioned CSV, and share
-   it through the platform share sheet.
+5. **Commit:** in one SQLite transaction insert/update valid entries (and categories) using
+   last-write-wins by `updated_at`, append outbox rows, and report a result summary.
+6. **Export:** query active entries (and the categories they need) in the selected scope, write
+   the versioned CSV, and share it through the platform share sheet.
 
 The CSV codec, version upgrader, validator, and preview computation are pure Dart and unit
 tested; file picking and sharing are thin service wrappers around plugins.
@@ -551,14 +634,14 @@ tested; file picking and sharing are thin service wrappers around plugins.
 
 | Area | Approach |
 | --- | --- |
-| Domain use cases | Unit tests with mocked repositories (`mocktail`). |
-| Dashboard calculations | Pure unit tests for range boundaries, totals, averages, and daily buckets. |
-| Repositories | Unit tests against in-memory/temporary SQLite via `sqflite_common_ffi`. |
-| Data sources | Tests through the real database wrapper using `sqflite_common_ffi`. |
-| Migrations & backups | Tests that create an old-version database, upgrade, verify data, force a failing upgrade and verify restore. |
-| CSV codec | Round-trip, reordered columns, unknown extra columns, missing required columns, bad rows, version newer/older, quoting/escaping. |
-| Blocs/Cubits | `blocTest()` per handler/method covering success and failure states. |
-| Pages/Views | Widget tests with mocked blocs (via `MockBloc`/`MockCubit`) for key states. |
+| Domain use cases | Unit tests with mocked repositories (`mocktail`), including entry validation, `UpdateEntry` no-op, category name validation, filtering, and the seven-day summary. |
+| Dashboard calculations | Pure unit tests for the seven-day window, bounds, daily buckets, and totals/net. |
+| Repositories | Unit tests against temporary SQLite via `sqflite_common_ffi`; `EntryRepositoryImpl` change stream emits once per successful add/update/delete only after the write and never on failure. |
+| Data sources | Tests through the real database wrapper using `sqflite_common_ffi`: entry kind/category checks, category joins, unique/in-use/Others rules, transactional outbox writes and rollback. |
+| Migrations & backups | Tests that verify the version 1 schema/seed/indexes, create an old-version database, upgrade, verify data, force a failing upgrade and verify restore. |
+| CSV codec | Planned: round-trip, reordered columns, unknown extra columns, missing required columns, bad rows, version newer/older, quoting/escaping. |
+| Blocs/Cubits | `blocTest()` per handler/method covering success and failure states, including category dialogs and change-stream reload subscriptions. |
+| Pages/Views | Widget tests with mocked blocs (via `MockBloc`/`MockCubit`) for key states of the entry sheet, dashboard, all entries, categories, and settings. |
 
 Definition of done for any change: `fvm flutter analyze` clean, `fvm flutter test` green,
 formatting applied.
@@ -582,5 +665,11 @@ formatting applied.
   widget-specific code need platform work.
 - **Web:** requires replacing the SQLite implementation behind the same repository contracts
   (for example a web SQLite build or a backend-backed source). Views and blocs stay unchanged.
-- **New entry fields:** add a migration, extend entity/model, update CSV version with an
-  upgrade step, update forms and tests.
+- **Dashboard range selector (planned):** extend the dashboard use case/bloc with day, week,
+  month, and custom ranges plus per-day summaries; keep calculations in domain code.
+- **CSV data transfer (planned):** build under `lib/features/data_transfer/`, extending version 1
+  with `kind` and category data before shipping (section 10).
+- **Expense tracking extensions:** per-category reports, income categories, category reordering
+  or colours/icons require new migrations and domain updates.
+- **New entry fields:** add a migration, extend entity/model, update the CSV format with an
+  upgrade step once shipped, update forms and tests.

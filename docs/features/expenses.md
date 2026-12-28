@@ -15,8 +15,9 @@ under Settings, and the inline **New category** dialog inside the entry sheet.
 ### Recording an expense
 
 1. Tap **+** on the dashboard (or tap an existing entry to edit it).
-2. In the bottom sheet, the **Income / Expense** segmented button defaults to **Income**. Tapping
-   **Expense** reveals the **Category** dropdown and a **New category** button.
+2. In the bottom sheet, the **Income / Expense** segmented button starts from the saved default
+   entry type (Settings → **Entry form**; **Expense** for a first-time user). With **Expense**
+   selected, the **Category** dropdown and a **New category** button are visible.
 3. A new expense starts with **Others** selected. The dropdown lists `Others` plus every active
    user category.
 4. Choosing **New category** opens a dialog titled **Add category** with one **Category name**
@@ -27,9 +28,9 @@ under Settings, and the inline **New category** dialog inside the entry sheet.
      name remains so the user can fix it.
 5. Saving an expense requires a positive amount and a selected category. Income entries never have
    a category.
-6. Expense rows in the dashboard recent list and the All entries list show a `-৳500` amount in the
-   error color, the category name, the note if present, the payment mode, and the date/time.
-   Income rows show `+৳1,000` in the primary color.
+6. Expense rows in the dashboard recent list show a `-৳500` amount in the error color plus the
+   category name, note if present, payment mode, and date/time; expense rows in the All entries
+   list show the signed amount and date/time. Income rows show `+৳1,000` in the primary color.
 
 ### Managing categories
 
@@ -237,7 +238,7 @@ rename is reflected everywhere immediately.
 | `test/features/entries/data/datasources/entry_local_data_source_test.dart` | Expense insert/update checks an active category and joins category names in list queries. |
 | `test/core/utils/failure_messages_test.dart` | `CategoryInUseFailure` maps to the count-aware message; `EntryNotFoundFailure` maps to its message. |
 | `test/features/settings/presentation/views/settings_view_test.dart` | Expenses section tile is shown and navigates to `/settings/expense-categories`. |
-| `test/features/entries/presentation/views/all_entries_view_test.dart` | Expense rows show signed negative amounts and category names. |
+| `test/features/entries/presentation/views/all_entries_view_test.dart` | Rows show signed amounts and dates; filters and edit/delete result handling work. |
 | `test/features/dashboard/presentation/views/dashboard_view_test.dart` | Recent expense rows show signed amounts and category names. |
 
 Run everything with `fvm flutter test`.

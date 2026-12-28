@@ -106,7 +106,7 @@ lib/
     constants/app_strings.dart   # every user-facing string
     database/
       app_database.dart          # open/create/close, schema version
-      migrations.dart            # ordered version -> SQL migrations
+      database_migrations.dart   # ordered version -> SQL migrations
       database_backup.dart       # backup before upgrade, restore on failure
     di/injection.dart            # get_it registrations
     error/

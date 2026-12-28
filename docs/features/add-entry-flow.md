@@ -77,7 +77,7 @@ The feature follows the architecture in `docs/architecture.md`: presentation →
 | `lib/features/entries/presentation/pages/entry_form_sheet.dart` | Resolves the saved default entry type for new entries (falling back to Expense on failure), creates `EntryFormBloc`, wraps an income-default new-entry form in the half-height draggable sheet, and exposes `showEntryFormSheet(context, entry:)`. |
 | `lib/features/entries/presentation/views/entry_form_view.dart` | Draws the compact form and forwards user actions to the bloc. Shows the top-right save/update and delete icon actions, hides quick chips for expenses, hosts the new-category dialog and delete confirmation, attaches the sheet's optional scroll controller, and pops the sheet with the result on success. Contains no business logic. |
 | `lib/features/entries/presentation/widgets/entry_keypad.dart` | The 12-button numeric keypad with compact 48 px button height. |
-| `lib/features/entries/presentation/widgets/quick_amount_chips.dart` | The `+1000 … +50` chips, rendered only for income entries. |
+| `lib/features/entries/presentation/widgets/quick_amount_chips.dart` | The `+1000 … +50` chips in a horizontally scrollable row, rendered only for income entries. |
 | `lib/features/entries/presentation/bloc/entry_form_bloc.dart` | All form logic: default kind/amount input, kind/category rules, category loading/creation, edit prefill, submit/update/delete, locking, validation, success/failure. |
 | `lib/features/entries/presentation/bloc/entry_form_event.dart` | Sealed actions accepted by the form. |
 | `lib/features/entries/presentation/bloc/entry_form_state.dart` | One state class with status enum, result enum, fields, category/dialog state, validation flags, and `copyWith`. |

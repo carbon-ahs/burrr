@@ -1,7 +1,9 @@
 # Plan: expense tracking with categories
 
-Status: **planned — no code written yet.** Updated with the owner's answers from the
-previously open questions (section 12):
+Status: **implemented (2026-12-27).** Code, tests, and feature docs are in place; the walkthroughs
+live in `docs/features/add-entry-flow.md`, `docs/features/expenses.md`,
+`docs/features/dashboard.md`, and `docs/features/settings.md`. This plan is kept as the design
+record. It was updated with the owner's answers from the previously open questions (section 12):
 
 - a dedicated **category management screen** (add, rename, delete);
 - users can **edit and delete past entries** by tapping them; an edit refreshes `updated_at`

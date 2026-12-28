@@ -1,3 +1,4 @@
+import 'package:burrr/core/constants/app_dimensions.dart';
 import 'package:burrr/core/constants/app_strings.dart';
 import 'package:flutter/material.dart';
 
@@ -16,16 +17,21 @@ class QuickAmountChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final amount in amounts)
-          ActionChip(
-            label: Text(AppStrings.quickAmountLabel(amount)),
-            onPressed: enabled ? () => onAmountSelected(amount) : null,
-          ),
-      ],
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (var index = 0; index < amounts.length; index++) ...[
+            if (index > 0) const SizedBox(width: AppDimensions.spacingSM),
+            ActionChip(
+              label: Text(AppStrings.quickAmountLabel(amounts[index])),
+              onPressed: enabled
+                  ? () => onAmountSelected(amounts[index])
+                  : null,
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
