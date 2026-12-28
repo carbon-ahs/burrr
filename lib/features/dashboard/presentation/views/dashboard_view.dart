@@ -63,9 +63,9 @@ class DashboardView extends StatelessWidget {
                   ),
                   const SizedBox(height: AppDimensions.spacingMD),
                 ],
-                _SummaryCards(summary: state.summary),
-                const SizedBox(height: AppDimensions.spacingLG),
                 _WeeklySummaryCard(summary: state.summary),
+                const SizedBox(height: AppDimensions.spacingSM),
+                _SummaryCards(summary: state.summary),
                 const SizedBox(height: AppDimensions.spacingXXL),
                 _RecentEntriesHeader(
                   onSeeAll: () => context.go(AppRoutes.entries),
@@ -120,29 +120,40 @@ class _SummaryCards extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _SummaryCard(
-            label: AppStrings.summaryIncome,
-            amount: MoneyFormatter.format(summary.totalIncome),
-          ),
+    final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    final colorScheme = theme.colorScheme;
+    return Card(
+      margin: EdgeInsets.zero,
+      color: colorScheme.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(AppDimensions.spacingXS),
+        child: Row(
+          // spacing: AppDimensions.spacingXS,
+          children: [
+            Expanded(
+              child: _SummaryCard(
+                label: AppStrings.summaryIncome,
+                amount: MoneyFormatter.format(summary.totalIncome),
+              ),
+            ),
+            const SizedBox(width: AppDimensions.spacingSM),
+            Expanded(
+              child: _SummaryCard(
+                label: AppStrings.summaryExpenses,
+                amount: MoneyFormatter.format(summary.totalExpense),
+              ),
+            ),
+            const SizedBox(width: AppDimensions.spacingSM),
+            Expanded(
+              child: _SummaryCard(
+                label: AppStrings.summaryNet,
+                amount: MoneyFormatter.formatNet(summary.totalNet),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(width: AppDimensions.spacingSM),
-        Expanded(
-          child: _SummaryCard(
-            label: AppStrings.summaryExpenses,
-            amount: MoneyFormatter.format(summary.totalExpense),
-          ),
-        ),
-        const SizedBox(width: AppDimensions.spacingSM),
-        Expanded(
-          child: _SummaryCard(
-            label: AppStrings.summaryNet,
-            amount: MoneyFormatter.formatNet(summary.totalNet),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
