@@ -4,10 +4,12 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:burrr/core/error/failures.dart';
 import 'package:burrr/features/entries/domain/entities/entry_filter.dart';
 import 'package:burrr/features/entries/domain/entities/entry_kind.dart';
+import 'package:burrr/features/entries/domain/entities/entry_sort_order.dart';
 import 'package:burrr/features/entries/domain/entities/money_entry.dart';
 import 'package:burrr/features/entries/domain/entities/payment_mode.dart';
 import 'package:burrr/features/entries/domain/usecases/filter_entries.dart';
 import 'package:burrr/features/entries/domain/usecases/get_all_entries.dart';
+import 'package:burrr/features/entries/domain/usecases/sort_entries.dart';
 import 'package:burrr/features/entries/domain/usecases/watch_entry_changes.dart';
 import 'package:burrr/features/entries/presentation/bloc/all_entries_bloc.dart';
 import 'package:burrr/features/entries/presentation/bloc/all_entries_event.dart';
@@ -64,6 +66,7 @@ void main() {
     AllEntriesBloc buildBloc() => AllEntriesBloc(
       getAllEntries: getAllEntries,
       filterEntries: const FilterEntries(),
+      sortEntries: const SortEntries(),
       watchEntryChanges: watchEntryChanges,
     );
 
@@ -260,9 +263,9 @@ void main() {
       );
     });
 
-    group(AllEntriesFiltersCleared, () {
+    group(AllEntriesFiltersReset, () {
       blocTest<AllEntriesBloc, AllEntriesState>(
-        'clears both kind and date range filters',
+        'resets both kind and date range filters',
         build: buildBloc,
         act: (bloc) async {
           bloc.add(const AllEntriesDataRequested());
@@ -276,7 +279,7 @@ void main() {
             ),
           );
           await Future<void>.delayed(Duration.zero);
-          bloc.add(const AllEntriesFiltersCleared());
+          bloc.add(const AllEntriesFiltersReset());
         },
         expect: () => [
           const AllEntriesState(status: AllEntriesStatus.loading),
@@ -300,14 +303,16 @@ void main() {
       );
 
       blocTest<AllEntriesBloc, AllEntriesState>(
-        'clears the amount search query too',
+        'keeps the amount search query when resetting filters',
         build: buildBloc,
         act: (bloc) async {
           bloc.add(const AllEntriesDataRequested());
           await Future<void>.delayed(Duration.zero);
           bloc.add(const AllEntriesSearchQueryChanged('50'));
           await Future<void>.delayed(Duration.zero);
-          bloc.add(const AllEntriesFiltersCleared());
+          bloc.add(const AllEntriesKindFilterChanged(EntryKind.expense));
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(const AllEntriesFiltersReset());
         },
         expect: () => [
           const AllEntriesState(status: AllEntriesStatus.loading),
@@ -317,8 +322,88 @@ void main() {
             entries: [expenseEntry],
             filter: const EntryFilter(searchQuery: '50'),
           ),
+          AllEntriesState(
+            status: AllEntriesStatus.success,
+            entries: [expenseEntry],
+            filter: const EntryFilter(
+              kind: EntryKind.expense,
+              searchQuery: '50',
+            ),
+          ),
+          AllEntriesState(
+            status: AllEntriesStatus.success,
+            entries: [expenseEntry],
+            filter: const EntryFilter(searchQuery: '50'),
+          ),
+        ],
+      );
+    });
+
+    group(AllEntriesSortOrderToggled, () {
+      blocTest<AllEntriesBloc, AllEntriesState>(
+        'toggles entries between newest first and oldest first',
+        build: buildBloc,
+        act: (bloc) async {
+          bloc.add(const AllEntriesDataRequested());
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(const AllEntriesSortOrderToggled());
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(const AllEntriesSortOrderToggled());
+        },
+        expect: () => [
+          const AllEntriesState(status: AllEntriesStatus.loading),
+          AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+          AllEntriesState(
+            status: AllEntriesStatus.success,
+            entries: [expenseEntry, incomeEntry],
+            sortOrder: EntrySortOrder.oldestFirst,
+          ),
           AllEntriesState(status: AllEntriesStatus.success, entries: entries),
         ],
+      );
+
+      blocTest<AllEntriesBloc, AllEntriesState>(
+        'keeps active filters and sort order when reloading',
+        build: buildBloc,
+        act: (bloc) async {
+          bloc.add(const AllEntriesDataRequested());
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(const AllEntriesSearchQueryChanged('0'));
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(const AllEntriesSortOrderToggled());
+          await Future<void>.delayed(Duration.zero);
+          bloc.add(const AllEntriesDataRequested());
+        },
+        expect: () => [
+          const AllEntriesState(status: AllEntriesStatus.loading),
+          AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+          AllEntriesState(
+            status: AllEntriesStatus.success,
+            entries: entries,
+            filter: const EntryFilter(searchQuery: '0'),
+          ),
+          AllEntriesState(
+            status: AllEntriesStatus.success,
+            entries: [expenseEntry, incomeEntry],
+            filter: const EntryFilter(searchQuery: '0'),
+            sortOrder: EntrySortOrder.oldestFirst,
+          ),
+          AllEntriesState(
+            status: AllEntriesStatus.loading,
+            entries: [expenseEntry, incomeEntry],
+            filter: const EntryFilter(searchQuery: '0'),
+            sortOrder: EntrySortOrder.oldestFirst,
+          ),
+          AllEntriesState(
+            status: AllEntriesStatus.success,
+            entries: [expenseEntry, incomeEntry],
+            filter: const EntryFilter(searchQuery: '0'),
+            sortOrder: EntrySortOrder.oldestFirst,
+          ),
+        ],
+        verify: (_) {
+          verify(() => getAllEntries()).called(2);
+        },
       );
     });
 

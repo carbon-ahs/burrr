@@ -46,8 +46,12 @@ class AllEntriesView extends StatelessWidget {
             children: [
               EntriesFilterBar(
                 filter: state.filter,
-                onSearchSubmitted: (query) =>
+                sortOrder: state.sortOrder,
+                onSearchChanged: (query) =>
                     bloc.add(AllEntriesSearchQueryChanged(query)),
+                onFiltersReset: () => bloc.add(const AllEntriesFiltersReset()),
+                onSortOrderToggled: () =>
+                    bloc.add(const AllEntriesSortOrderToggled()),
                 onKindChanged: (kind) =>
                     bloc.add(AllEntriesKindFilterChanged(kind)),
                 onDateRangeChanged: (startDate, endDate) => bloc.add(
@@ -56,7 +60,6 @@ class AllEntriesView extends StatelessWidget {
                     endDate: endDate,
                   ),
                 ),
-                onClear: () => bloc.add(const AllEntriesFiltersCleared()),
               ),
               Expanded(
                 child: state.entries.isEmpty

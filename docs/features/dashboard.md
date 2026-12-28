@@ -70,16 +70,18 @@ The feature follows the architecture in `docs/architecture.md`: presentation →
 | `lib/features/entries/domain/repositories/entry_repository.dart` | Repository contract: `add`, `update`, `delete`, `getAll`, `getRecent`, `getInRange`, `watchChanges`. |
 | `lib/features/entries/data/datasources/entry_local_data_source.dart` | SQLite queries filtering `deleted_at IS NULL`, joining category names, ordering by `occurred_at`, applying ranges and limits. |
 | `lib/features/entries/data/repositories/entry_repository_impl.dart` | Wraps the data source with `BaseRepository.execute` so exceptions become `Failure`s. Owns a broadcast `StreamController` and emits one change notification after each successful add, update, or delete. |
-| `lib/features/entries/presentation/pages/all_entries_page.dart` | Creates `AllEntriesBloc` (including `WatchEntryChanges`) for the `/entries` route. |
+| `lib/features/entries/presentation/pages/all_entries_page.dart` | Creates `AllEntriesBloc` (including `FilterEntries`, `SortEntries`, and `WatchEntryChanges`) for the `/entries` route. |
 | `lib/features/entries/presentation/views/all_entries_view.dart` | Loading (`RotatingLogo`), error/retry, empty, filtered-empty, and list states for all entries; opens the edit sheet on tap and shows snackbars for non-null results. See `docs/features/all-entries.md`. |
-| `lib/features/entries/presentation/widgets/entries_filter_bar.dart` | Amount search field, search/filter icon buttons, and collapsible kind/date filter controls above the all-entries list. |
+| `lib/features/entries/presentation/widgets/entries_filter_bar.dart` | Amount search field, search/filter/sort icon buttons, and collapsible kind/date filter controls above the all-entries list. |
 | `lib/features/entries/domain/entities/entry_filter.dart` | Filter value object (kind, inclusive start/end dates, amount search query). |
+| `lib/features/entries/domain/entities/entry_sort_order.dart` | Date sort enum (`newestFirst`, `oldestFirst`). |
 | `lib/features/entries/domain/usecases/filter_entries.dart` | Pure amount-search + kind + local-date filter applied to the loaded entries. |
-| `lib/features/entries/presentation/bloc/all_entries_bloc.dart` | Handles data requests and filter changes (`AllEntriesKindFilterChanged`, `AllEntriesDateRangeFilterChanged`, `AllEntriesSearchQueryChanged`, `AllEntriesFiltersCleared`), reapplying the filter after reloads. Subscribes to `WatchEntryChanges` and reloads on repository changes; cancels the subscription in `close()`. |
+| `lib/features/entries/domain/usecases/sort_entries.dart` | Pure date sort applied after filtering. |
+| `lib/features/entries/presentation/bloc/all_entries_bloc.dart` | Handles data requests, filter changes (`AllEntriesKindFilterChanged`, `AllEntriesDateRangeFilterChanged`, `AllEntriesSearchQueryChanged`, `AllEntriesFiltersReset`), and sort toggles (`AllEntriesSortOrderToggled`), reapplying filter and sort after reloads. Subscribes to `WatchEntryChanges` and reloads on repository changes; cancels the subscription in `close()`. |
 | `lib/features/entries/presentation/widgets/entry_payment_tile.dart` | Entry card used by the all-entries list. |
 | `lib/features/entries/presentation/pages/entry_form_sheet.dart` | Opens the add/edit sheet and returns `EntryFormResult?` (`saved`, `updated`, `deleted`, or `null`). |
 | `lib/app/router/app_routes.dart` / `app_router.dart` | Route path constants and branch routes: `/`, `/entries`, `/settings`. |
-| `lib/core/di/injection.dart` | Registers `GetRecentEntries`, `GetAllEntries`, `GetLastSevenDaysSummary`, and `WatchEntryChanges` as lazy singletons sharing the same `EntryRepository` instance. |
+| `lib/core/di/injection.dart` | Registers `GetRecentEntries`, `GetAllEntries`, `FilterEntries`, `SortEntries`, `GetLastSevenDaysSummary`, and `WatchEntryChanges` as lazy singletons sharing the same `EntryRepository` instance. |
 | `lib/core/constants/app_strings.dart` | Every label and message shown on these screens. |
 | `lib/core/utils/money_formatter.dart` | Taka formatting: `format`, `formatIncome` (`+৳`), `formatExpense` (`-৳`), `formatNet`, compact axis labels. |
 | `lib/core/utils/date_time_formatter.dart` | Weekday labels, short dates for tooltips, and date-time labels for rows. |

@@ -70,10 +70,11 @@ abstract final class AppStrings {
   static const String searchAmountHint = 'Search amount';
   static const String searchEntriesTooltip = 'Search entries';
   static const String filterEntriesTooltip = 'Filter entries';
+  static const String sortNewestFirstTooltip = 'Sort by date: newest first';
+  static const String sortOldestFirstTooltip = 'Sort by date: oldest first';
   static const String allKindsFilter = 'All';
   static const String dateRangeFilter = 'Date range';
   static const String applyFilters = 'Apply';
-  static const String clearFilters = 'Clear filters';
   static const String noMatchingEntries = 'No entries match these filters';
 
   // Bottom navigation

@@ -7,6 +7,7 @@ import 'package:burrr/core/utils/date_time_formatter.dart';
 import 'package:burrr/core/utils/money_formatter.dart';
 import 'package:burrr/features/entries/domain/entities/entry_filter.dart';
 import 'package:burrr/features/entries/domain/entities/entry_kind.dart';
+import 'package:burrr/features/entries/domain/entities/entry_sort_order.dart';
 import 'package:burrr/features/entries/domain/entities/money_entry.dart';
 import 'package:burrr/features/entries/domain/entities/payment_mode.dart';
 import 'package:burrr/features/entries/domain/usecases/add_entry.dart';
@@ -187,9 +188,12 @@ void main() {
         expect(find.text(AppStrings.searchAmountHint), findsOneWidget);
         expect(find.byTooltip(AppStrings.searchEntriesTooltip), findsOneWidget);
         expect(find.byTooltip(AppStrings.filterEntriesTooltip), findsOneWidget);
+        expect(
+          find.byTooltip(AppStrings.sortNewestFirstTooltip),
+          findsOneWidget,
+        );
         expect(find.byType(ChoiceChip), findsNothing);
         expect(find.byType(FilterChip), findsNothing);
-        expect(find.text(AppStrings.clearFilters), findsNothing);
 
         await openFilters(tester);
 
@@ -208,7 +212,6 @@ void main() {
         );
         expect(find.byType(FilterChip), findsOneWidget);
         expect(find.text(AppStrings.dateRangeFilter), findsOneWidget);
-        expect(find.text(AppStrings.clearFilters), findsNothing);
 
         final allChip = tester.widget<ChoiceChip>(
           find.widgetWithText(ChoiceChip, AppStrings.allKindsFilter),
@@ -221,13 +224,37 @@ void main() {
       },
     );
 
-    testWidgets('search icon submits the typed amount query', (tester) async {
+    testWidgets('typing dispatches the amount search immediately', (
+      tester,
+    ) async {
+      await pumpView(
+        tester,
+        AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+      );
+      final field = find.byType(TextField);
+
+      await tester.enterText(field, '5');
+      verify(() => bloc.add(const AllEntriesSearchQueryChanged('5'))).called(1);
+
+      await tester.enterText(field, '50');
+      verify(
+        () => bloc.add(const AllEntriesSearchQueryChanged('50')),
+      ).called(1);
+
+      await tester.enterText(field, '');
+      verify(() => bloc.add(const AllEntriesSearchQueryChanged(''))).called(1);
+    });
+
+    testWidgets('search icon dispatches the current amount query', (
+      tester,
+    ) async {
       await pumpView(
         tester,
         AllEntriesState(status: AllEntriesStatus.success, entries: entries),
       );
 
       await tester.enterText(find.byType(TextField), '500');
+      clearInteractions(bloc);
       await tester.tap(find.byTooltip(AppStrings.searchEntriesTooltip));
       await tester.pump();
 
@@ -236,7 +263,7 @@ void main() {
       ).called(1);
     });
 
-    testWidgets('keyboard search action submits the typed amount query', (
+    testWidgets('keyboard search action dispatches the current amount query', (
       tester,
     ) async {
       await pumpView(
@@ -245,6 +272,7 @@ void main() {
       );
 
       await tester.enterText(find.byType(TextField), '50');
+      clearInteractions(bloc);
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pump();
 
@@ -318,7 +346,9 @@ void main() {
       verify(() => bloc.add(const AllEntriesKindFilterChanged(null))).called(1);
     });
 
-    testWidgets('shows the active filters and clears them', (tester) async {
+    testWidgets('shows the active filter selections when chips are open', (
+      tester,
+    ) async {
       final filter = EntryFilter(
         kind: EntryKind.expense,
         startDate: DateTime(2026, 12, 24),
@@ -333,10 +363,8 @@ void main() {
         ),
       );
 
-      expect(find.text(AppStrings.clearFilters), findsNothing);
       await openFilters(tester);
 
-      expect(find.text(AppStrings.clearFilters), findsOneWidget);
       expect(
         find.text(
           DateTimeFormatter.dateRange(
@@ -352,10 +380,59 @@ void main() {
       expect(expenseChip.selected, isTrue);
       final dateChip = tester.widget<FilterChip>(find.byType(FilterChip));
       expect(dateChip.selected, isTrue);
+    });
 
-      await tester.tap(find.text(AppStrings.clearFilters));
+    testWidgets('tapping the filter icon resets filters and toggles chips', (
+      tester,
+    ) async {
+      await pumpView(
+        tester,
+        AllEntriesState(
+          status: AllEntriesStatus.success,
+          entries: entries,
+          filter: const EntryFilter(kind: EntryKind.expense),
+        ),
+      );
+
+      await tester.tap(find.byTooltip(AppStrings.filterEntriesTooltip));
       await tester.pump();
-      verify(() => bloc.add(const AllEntriesFiltersCleared())).called(1);
+      verify(() => bloc.add(const AllEntriesFiltersReset())).called(1);
+      expect(find.byType(ChoiceChip), findsNWidgets(3));
+
+      clearInteractions(bloc);
+      await tester.tap(find.byTooltip(AppStrings.filterEntriesTooltip));
+      await tester.pump();
+      verify(() => bloc.add(const AllEntriesFiltersReset())).called(1);
+      expect(find.byType(ChoiceChip), findsNothing);
+    });
+
+    testWidgets('sort icon button dispatches the sort order toggle', (
+      tester,
+    ) async {
+      await pumpView(
+        tester,
+        AllEntriesState(status: AllEntriesStatus.success, entries: entries),
+      );
+
+      await tester.tap(find.byTooltip(AppStrings.sortNewestFirstTooltip));
+      await tester.pump();
+
+      verify(() => bloc.add(const AllEntriesSortOrderToggled())).called(1);
+    });
+
+    testWidgets('shows the oldest-first sort tooltip for oldest-first state', (
+      tester,
+    ) async {
+      await pumpView(
+        tester,
+        AllEntriesState(
+          status: AllEntriesStatus.success,
+          entries: [expenseEntry, incomeEntry],
+          sortOrder: EntrySortOrder.oldestFirst,
+        ),
+      );
+
+      expect(find.byTooltip(AppStrings.sortOldestFirstTooltip), findsOneWidget);
     });
 
     testWidgets('shows a no-matches message when filters hide every entry', (
@@ -371,8 +448,6 @@ void main() {
 
       expect(find.text(AppStrings.noMatchingEntries), findsOneWidget);
       expect(find.text(AppStrings.noEntriesYet), findsNothing);
-      await openFilters(tester);
-      expect(find.text(AppStrings.clearFilters), findsOneWidget);
     });
 
     testWidgets('tapping the date range chip opens the range picker', (

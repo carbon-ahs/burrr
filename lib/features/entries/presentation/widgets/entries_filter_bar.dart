@@ -3,26 +3,31 @@ import 'package:burrr/core/constants/app_strings.dart';
 import 'package:burrr/core/utils/date_time_formatter.dart';
 import 'package:burrr/features/entries/domain/entities/entry_filter.dart';
 import 'package:burrr/features/entries/domain/entities/entry_kind.dart';
+import 'package:burrr/features/entries/domain/entities/entry_sort_order.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// Search box, filter toggle, and kind/date filter controls above the
-/// all-entries list.
+/// Search box, filter toggle, sort toggle, and kind/date filter controls above
+/// the all-entries list.
 class EntriesFilterBar extends StatefulWidget {
   const EntriesFilterBar({
     super.key,
     required this.filter,
-    required this.onSearchSubmitted,
+    required this.sortOrder,
+    required this.onSearchChanged,
+    required this.onFiltersReset,
+    required this.onSortOrderToggled,
     required this.onKindChanged,
     required this.onDateRangeChanged,
-    required this.onClear,
   });
 
   final EntryFilter filter;
-  final ValueChanged<String> onSearchSubmitted;
+  final EntrySortOrder sortOrder;
+  final ValueChanged<String> onSearchChanged;
+  final VoidCallback onFiltersReset;
+  final VoidCallback onSortOrderToggled;
   final ValueChanged<EntryKind?> onKindChanged;
   final void Function(DateTime startDate, DateTime endDate) onDateRangeChanged;
-  final VoidCallback onClear;
 
   @override
   State<EntriesFilterBar> createState() => _EntriesFilterBarState();
@@ -59,11 +64,12 @@ class _EntriesFilterBarState extends State<EntriesFilterBar> {
   }
 
   void _submitSearch() {
-    widget.onSearchSubmitted(_searchController.text.trim());
+    widget.onSearchChanged(_searchController.text.trim());
     FocusScope.of(context).unfocus();
   }
 
   void _toggleFilters() {
+    widget.onFiltersReset();
     setState(() => _showFilters = !_showFilters);
   }
 
@@ -74,6 +80,9 @@ class _EntriesFilterBarState extends State<EntriesFilterBar> {
     final dateLabel = start != null && end != null
         ? DateTimeFormatter.dateRange(start, end)
         : AppStrings.dateRangeFilter;
+    final sortTooltip = widget.sortOrder == EntrySortOrder.newestFirst
+        ? AppStrings.sortNewestFirstTooltip
+        : AppStrings.sortOldestFirstTooltip;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -93,6 +102,7 @@ class _EntriesFilterBarState extends State<EntriesFilterBar> {
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   textInputAction: TextInputAction.search,
+                  onChanged: (value) => widget.onSearchChanged(value.trim()),
                   onSubmitted: (_) => _submitSearch(),
                   decoration: const InputDecoration(
                     hintText: AppStrings.searchAmountHint,
@@ -111,6 +121,11 @@ class _EntriesFilterBarState extends State<EntriesFilterBar> {
                 icon: const Icon(Icons.filter_alt_outlined),
                 selectedIcon: const Icon(Icons.filter_alt),
                 onPressed: _toggleFilters,
+              ),
+              IconButton(
+                tooltip: sortTooltip,
+                icon: const Icon(Icons.sort),
+                onPressed: widget.onSortOrderToggled,
               ),
             ],
           ),
@@ -138,14 +153,6 @@ class _EntriesFilterBarState extends State<EntriesFilterBar> {
                 ),
               ],
             ),
-            if (widget.filter.isActive)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: widget.onClear,
-                  child: const Text(AppStrings.clearFilters),
-                ),
-              ),
           ],
         ],
       ),

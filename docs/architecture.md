@@ -7,7 +7,7 @@ and contracts see `README.md`.
 
 > Status: core foundation, entry creation/editing/deletion (income and expenses), expense category
 > management, the dashboard (Income / Expenses / Net summary cards, last-seven-days two-line
-> chart, recent entries), All entries with amount search and kind/date-range filters, bottom navigation, the
+> chart, recent entries), All entries with amount search, kind/date-range filters, and date sorting, bottom navigation, the
 > Settings dark/light theme switch and default entry type preference, and the Android quick-add
 > home screen widget are implemented. Data transfer and the dashboard range selector are planned;
 > this document describes the target architecture they must follow.
@@ -472,7 +472,7 @@ Every Bloc/Cubit follows the installed bloc skill in `.agents/skills/bloc`.
 | --- | --- | --- |
 | `EntryFormBloc` | Bloc | Implemented. Loads expense categories; handles amount entry via keypad/chips, Income/Expense kind, category selection, inline category creation, date-time, payment mode, note, validation, and add/update/delete submission. Emits `EntryFormResult` so the sheet closes with `saved`, `updated`, or `deleted`. |
 | `DashboardBloc` | Bloc | Implemented. Loads the last-7-days `WeeklySummary` (summary cards + daily series) and the 3 most recent entries; subscribes to `WatchEntryChanges` and reloads on repository changes. Range selector is planned. |
-| `AllEntriesBloc` | Bloc | Implemented. Loads every active entry for `/entries`, keeps the rows in memory, filters them through `FilterEntries` by amount search, kind, and inclusive local date range, and reloads (keeping the active filter) when `WatchEntryChanges` reports a change. |
+| `AllEntriesBloc` | Bloc | Implemented. Loads every active entry for `/entries`, keeps the rows in memory, filters them through `FilterEntries` by amount search, kind, and inclusive local date range, sorts them through `SortEntries` by date order, and reloads (keeping the active filter and sort order) when `WatchEntryChanges` reports a change. |
 | `ExpenseCategoriesBloc` | Bloc | Implemented. Loads categories and handles add/rename/delete with per-dialog action status/failure; updates the list after successful repository writes and clears action results when dialogs open or close. |
 | `ImportExportBloc` (or `BackupBloc`) | Bloc | Planned. Export creation/sharing and CSV import file selection → preview → commit flow. |
 | `ThemeCubit` | Cubit | Implemented. Current `ThemeState`; loads from and persists to `SharedPreferences` through `ThemeRepository` and use cases. Provided above `MaterialApp.router`. |
@@ -537,13 +537,17 @@ unit-tested without widgets.
 ### All entries
 
 - Implemented at `/entries` (also reached from **See all**). Shows every active entry, newest
-  first, using the shared `EntryPaymentTile` (signed amount and date/time, plus entry-type icon).
-- Top bar: an amount search field (placeholder **Search amount**, digits only), a
-  magnifying-glass search icon button, and a filter icon button that toggles a collapsible chip
-  panel. The panel contains kind chips **All / Income / Expense** (All selected by default), a
-  **Date range** chip that opens the Material date range picker, and **Clear filters** when a
-  filter is active. Search and chip filters combine in memory through `FilterEntries`; empty
-  states distinguish "no entries yet" from "no matching entries".
+  first by default, using the shared `EntryPaymentTile` (signed amount and date/time, plus
+  entry-type icon).
+- Top bar: an amount search field (placeholder **Search amount**, digits only) that searches
+  immediately on every keystroke, a magnifying-glass search icon button, a filter icon button
+  that toggles a collapsible chip panel, and a sort icon button that toggles newest-first /
+  oldest-first date order. Every filter-icon tap resets kind and date range to defaults while
+  preserving the amount search; there is no separate clear-filters button. The panel contains
+  kind chips **All / Income / Expense** (All selected by default) and a **Date range** chip that
+  opens the Material date range picker. Search and chip filters combine in memory through
+  `FilterEntries`, then `SortEntries` orders the visible rows; empty states distinguish "no
+  entries yet" from "no matching entries".
 - Tapping a row opens the same edit/delete sheet; the bloc reloads on repository changes from
   either tab while keeping the active filter. See `docs/features/all-entries.md`.
 

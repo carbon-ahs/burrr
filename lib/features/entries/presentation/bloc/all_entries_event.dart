@@ -40,6 +40,10 @@ final class AllEntriesSearchQueryChanged extends AllEntriesEvent {
   List<Object?> get props => [query];
 }
 
-final class AllEntriesFiltersCleared extends AllEntriesEvent {
-  const AllEntriesFiltersCleared();
+final class AllEntriesFiltersReset extends AllEntriesEvent {
+  const AllEntriesFiltersReset();
+}
+
+final class AllEntriesSortOrderToggled extends AllEntriesEvent {
+  const AllEntriesSortOrderToggled();
 }

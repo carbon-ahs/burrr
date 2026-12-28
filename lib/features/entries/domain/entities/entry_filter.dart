@@ -55,6 +55,11 @@ class EntryFilter extends Equatable {
     );
   }
 
+  /// Clears kind and date constraints while keeping the amount search.
+  EntryFilter resetFilters() {
+    return EntryFilter(searchQuery: searchQuery);
+  }
+
   @override
   List<Object?> get props => [kind, startDate, endDate, searchQuery];
 }

@@ -1,6 +1,7 @@
 import 'package:burrr/core/di/injection.dart';
 import 'package:burrr/features/entries/domain/usecases/filter_entries.dart';
 import 'package:burrr/features/entries/domain/usecases/get_all_entries.dart';
+import 'package:burrr/features/entries/domain/usecases/sort_entries.dart';
 import 'package:burrr/features/entries/presentation/bloc/all_entries_bloc.dart';
 import 'package:burrr/features/entries/presentation/bloc/all_entries_event.dart';
 import 'package:burrr/features/entries/presentation/views/all_entries_view.dart';
@@ -19,6 +20,7 @@ class AllEntriesPage extends StatelessWidget {
       create: (_) => AllEntriesBloc(
         getAllEntries: getIt<GetAllEntries>(),
         filterEntries: getIt<FilterEntries>(),
+        sortEntries: getIt<SortEntries>(),
         watchEntryChanges: getIt<WatchEntryChanges>(),
       )..add(const AllEntriesDataRequested()),
       child: const AllEntriesView(),

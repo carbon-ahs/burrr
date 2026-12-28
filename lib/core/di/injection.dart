@@ -12,6 +12,7 @@ import 'package:burrr/features/entries/domain/usecases/delete_entry.dart';
 import 'package:burrr/features/entries/domain/usecases/filter_entries.dart';
 import 'package:burrr/features/entries/domain/usecases/get_all_entries.dart';
 import 'package:burrr/features/entries/domain/usecases/get_recent_entries.dart';
+import 'package:burrr/features/entries/domain/usecases/sort_entries.dart';
 import 'package:burrr/features/entries/domain/usecases/update_entry.dart';
 import 'package:burrr/features/expense_categories/data/datasources/expense_category_local_data_source.dart';
 import 'package:burrr/features/expense_categories/data/repositories/expense_category_repository_impl.dart';
@@ -99,6 +100,7 @@ Future<void> configureDependencies() async {
   );
 
   getIt.registerLazySingleton<FilterEntries>(() => const FilterEntries());
+  getIt.registerLazySingleton<SortEntries>(() => const SortEntries());
 
   getIt.registerLazySingleton<GetLastSevenDaysSummary>(
     () => GetLastSevenDaysSummary(getIt<EntryRepository>()),

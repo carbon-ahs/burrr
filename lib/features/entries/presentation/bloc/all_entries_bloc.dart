@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:bloc/bloc.dart';
 import 'package:burrr/features/entries/domain/entities/entry_filter.dart';
+import 'package:burrr/features/entries/domain/entities/entry_sort_order.dart';
 import 'package:burrr/features/entries/domain/entities/money_entry.dart';
 import 'package:burrr/features/entries/domain/usecases/filter_entries.dart';
 import 'package:burrr/features/entries/domain/usecases/get_all_entries.dart';
+import 'package:burrr/features/entries/domain/usecases/sort_entries.dart';
 import 'package:burrr/features/entries/presentation/bloc/all_entries_event.dart';
 import 'package:burrr/features/entries/presentation/bloc/all_entries_state.dart';
 
@@ -18,16 +20,19 @@ class AllEntriesBloc extends Bloc<AllEntriesEvent, AllEntriesState> {
   AllEntriesBloc({
     required GetAllEntries getAllEntries,
     required FilterEntries filterEntries,
+    required SortEntries sortEntries,
     required WatchEntryChanges watchEntryChanges,
   }) : _getAllEntries = getAllEntries,
        _filterEntries = filterEntries,
+       _sortEntries = sortEntries,
        _watchEntryChanges = watchEntryChanges,
        super(const AllEntriesState()) {
     on<AllEntriesDataRequested>(_onDataRequested);
     on<AllEntriesKindFilterChanged>(_onKindFilterChanged);
     on<AllEntriesDateRangeFilterChanged>(_onDateRangeFilterChanged);
     on<AllEntriesSearchQueryChanged>(_onSearchQueryChanged);
-    on<AllEntriesFiltersCleared>(_onFiltersCleared);
+    on<AllEntriesFiltersReset>(_onFiltersReset);
+    on<AllEntriesSortOrderToggled>(_onSortOrderToggled);
 
     _entryChangesSubscription = _watchEntryChanges().listen((_) {
       add(const AllEntriesDataRequested());
@@ -36,6 +41,7 @@ class AllEntriesBloc extends Bloc<AllEntriesEvent, AllEntriesState> {
 
   final GetAllEntries _getAllEntries;
   final FilterEntries _filterEntries;
+  final SortEntries _sortEntries;
 
   List<MoneyEntry> _allEntries = const [];
 
@@ -58,7 +64,7 @@ class AllEntriesBloc extends Bloc<AllEntriesEvent, AllEntriesState> {
         emit(
           state.copyWith(
             status: AllEntriesStatus.success,
-            entries: _filtered(entries, state.filter),
+            entries: _visibleEntries(entries, state.filter, state.sortOrder),
             failure: null,
           ),
         );
@@ -93,11 +99,26 @@ class AllEntriesBloc extends Bloc<AllEntriesEvent, AllEntriesState> {
     _applyFilter(state.filter.withSearchQuery(event.query), emit);
   }
 
-  void _onFiltersCleared(
-    AllEntriesFiltersCleared event,
+  void _onFiltersReset(
+    AllEntriesFiltersReset event,
     Emitter<AllEntriesState> emit,
   ) {
-    _applyFilter(const EntryFilter(), emit);
+    _applyFilter(state.filter.resetFilters(), emit);
+  }
+
+  void _onSortOrderToggled(
+    AllEntriesSortOrderToggled event,
+    Emitter<AllEntriesState> emit,
+  ) {
+    final nextOrder = state.sortOrder == EntrySortOrder.newestFirst
+        ? EntrySortOrder.oldestFirst
+        : EntrySortOrder.newestFirst;
+    emit(
+      state.copyWith(
+        sortOrder: nextOrder,
+        entries: _visibleEntries(_allEntries, state.filter, nextOrder),
+      ),
+    );
   }
 
   void _applyFilter(EntryFilter filter, Emitter<AllEntriesState> emit) {
@@ -105,12 +126,20 @@ class AllEntriesBloc extends Bloc<AllEntriesEvent, AllEntriesState> {
       return;
     }
     emit(
-      state.copyWith(filter: filter, entries: _filtered(_allEntries, filter)),
+      state.copyWith(
+        filter: filter,
+        entries: _visibleEntries(_allEntries, filter, state.sortOrder),
+      ),
     );
   }
 
-  List<MoneyEntry> _filtered(List<MoneyEntry> entries, EntryFilter filter) {
-    return _filterEntries(entries: entries, filter: filter);
+  List<MoneyEntry> _visibleEntries(
+    List<MoneyEntry> entries,
+    EntryFilter filter,
+    EntrySortOrder sortOrder,
+  ) {
+    final filtered = _filterEntries(entries: entries, filter: filter);
+    return _sortEntries(entries: filtered, order: sortOrder);
   }
 
   @override
