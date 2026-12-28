@@ -89,6 +89,10 @@ class DashboardView extends StatelessWidget {
         },
       ),
       floatingActionButton: FloatingActionButton(
+        backgroundColor: colorScheme.secondary,
+        foregroundColor: colorScheme.onSecondary,
+        shape: const CircleBorder(),
+        elevation: AppDimensions.fabElevation,
         onPressed: () => _openEntryForm(context),
         tooltip: AppStrings.addEntry,
         child: const Icon(Icons.add),
@@ -195,8 +199,12 @@ class _WeeklySummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    final colorScheme = theme.colorScheme;
     return Card(
       margin: EdgeInsets.zero,
+      color: colorScheme.primaryContainer,
       child: Padding(
         padding: const EdgeInsets.all(AppDimensions.spacingLG),
         child: Column(

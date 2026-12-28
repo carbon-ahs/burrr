@@ -29,11 +29,11 @@ class BurrrAppBar extends StatelessWidget implements PreferredSizeWidget {
     final colorScheme = theme.colorScheme;
     final textTheme = theme.textTheme;
     return AppBar(
-      backgroundColor: colorScheme.surface,
-      foregroundColor: colorScheme.onSurface,
-      leading: const Padding(
-        padding: EdgeInsets.all(AppDimensions.spacingLG),
-        child: BurrrAppLogo(),
+      backgroundColor: colorScheme.secondaryContainer,
+      foregroundColor: colorScheme.onSecondaryContainer,
+      leading: Padding(
+        padding: const EdgeInsets.all(AppDimensions.spacingLG),
+        child: BurrrAppLogo(color: colorScheme.onSecondaryContainer),
       ),
       title: Text(
         title,
